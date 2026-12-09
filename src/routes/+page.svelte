@@ -8,8 +8,10 @@
   import TopWeeklyChart from '$components/home/TopWeeklyChart.svelte';
   import WeeklyStatsCard from '$components/home/WeeklyStatsCard.svelte';
   import GenreCard from '$components/shared/GenreCard.svelte';
+  import RewindHomeCard from '$components/home/RewindHomeCard.svelte';
   import * as nav from '$services/NavidromeService';
   import * as stats from '$services/stats';
+  import { getRewindManifest, isRewindSeason, rewindQueryKey } from '$services/rewind';
   import { getDailyMixes, getPlaylistCoverUrl } from '$services/dailyMixes';
   import { getSmartPlaylists } from '$services/smartPlaylists';
   import { getPinnedPlaylists } from '$services/user';
@@ -278,6 +280,18 @@
   }));
   const weeklyStats = $derived(weeklyStatsQ.data);
 
+  // Audiorr Rewind — solo en diciembre (el backend abre la temporada solo;
+  // fuera de ella ni preguntamos, para no generar un 403 por visita). Misma
+  // key que /rewind → la ruta abre al instante con el manifiesto cacheado.
+  const rewindYear = new Date().getFullYear();
+  const rewindQ = createQuery(() => ({
+    queryKey: rewindQueryKey(credentials.current?.username ?? '', rewindYear),
+    queryFn: () => getRewindManifest(credentials.current!.username, rewindYear),
+    enabled: credentials.isConfigured && isRewindSeason(),
+    staleTime: 30 * 60 * 1000,
+    retry: false
+  }));
+
   // Trigger Layer 2 (HEAD/ETag) para playlists no cubiertas por los bulks
   // de arriba — editorial, Spotify-synced, "This Is …", playlists del usuario.
   // Mirror HomeView.swift:91. Idempotente: si el usuario navega Home→Library
@@ -292,6 +306,11 @@
   <header class="hero">
     <h1>{greeting}</h1>
   </header>
+
+  <!-- Audiorr Rewind: acceso de temporada (diciembre) bajo el saludo. -->
+  {#if rewindQ.data}
+    <RewindHomeCard manifest={rewindQ.data} />
+  {/if}
 
   <!-- Quick-play grid: 6 primeros recentContexts (album/playlist/artist).
        Mirrors el quickPlayGrid de iOS. Si el wrapped.db está vacío

@@ -463,6 +463,28 @@
   --sec-alert: oklch(0.64 0.21 25);    /* rojo cálido: acción requerida */
   --sec-good:  oklch(0.70 0.15 165);   /* verde-menta: confirmación positiva */
 
+  /* ── Audiorr Rewind — lenguaje visual PROPIO del resumen anual ───────────
+     El Rewind no usa la paleta de la app: vive en la del año (dark-first,
+     navy + acentos vibrantes). La fuente de verdad es el MANIFIESTO del
+     backend (`theme.colors`), que el player inyecta como inline style sobre
+     estos mismos nombres → la paleta cambia cada año sin tocar
+     código. Aquí solo van los valores 2026 como FALLBACK (y los acentos 4/5,
+     el halo de la cinta y el backdrop, que el contrato no transporta).
+     Mirrors RewindTheme.kt (paleta 2026). Mismo en ambos temas. */
+  --rw-bg-base:     #0a1018;
+  --rw-bg-elevated: #121a26;
+  --rw-on-bg:       #f4f2ec;
+  --rw-on-bg-muted: #97a0ad;
+  --rw-accent:      #ff4d9e;   /* magenta */
+  --rw-accent2:     #c6ff4d;   /* lima */
+  --rw-accent3:     #2fe6f0;   /* cian */
+  --rw-accent4:     #9b6bff;   /* violeta — fuera del contrato v1 */
+  --rw-accent5:     #ff8a3d;   /* naranja — fuera del contrato v1 */
+  --rw-ribbon-deep: #7a1f3e;   /* sombra de la cinta del outro */
+  --rw-backdrop:    #05080d;   /* alrededor del marco 9:16 en escritorio */
+  --rw-font-display: 'Clash Display', var(--font-sans);
+  --rw-font-text:    'General Sans', var(--font-sans);
+
   /* Texto sobre la superficie oscura del panel */
   --sec-fg:           oklch(0.97 0 0);
   --sec-fg-secondary: oklch(0.97 0 0 / 0.70);
