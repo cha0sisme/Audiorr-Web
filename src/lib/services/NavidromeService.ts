@@ -30,6 +30,8 @@ import {
   LyricsBySongIdResponseSchema,
   LyricsLegacyResponseSchema,
   GenresResponseSchema,
+  ScanStatusResponseSchema,
+  type NavidromeScanStatus,
   type NavidromeGenre,
   type NavidromeItemDate,
   type NavidromeAlbum,
@@ -475,6 +477,28 @@ export async function getGenres(): Promise<NavidromeGenre[]> {
   const creds = requireCreds();
   const data = await call(creds, 'getGenres', {}, GenresResponseSchema);
   return data.genres?.genre ?? [];
+}
+
+/** Estado del último escaneo (nº de canciones indexadas, fecha). Subsonic
+    `getScanStatus`; Navidrome añade `lastScan` y `folderCount`. */
+export async function getScanStatus(): Promise<NavidromeScanStatus> {
+  const creds = requireCreds();
+  const data = await call(creds, 'getScanStatus', {}, ScanStatusResponseSchema);
+  return data.scanStatus;
+}
+
+/** Catálogo completo de álbumes (paginado por orden alfabético, 500 por
+    página). Pensado para vistas de administración agregadas; no usar en
+    superficies de usuario. */
+export async function getAllAlbums(): Promise<NavidromeAlbum[]> {
+  const PAGE = 500;
+  const out: NavidromeAlbum[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await getAlbumList2('alphabeticalByName', PAGE, offset);
+    out.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return out;
 }
 
 /** Clave de orden por fecha de lanzamiento REAL: y*10000 + m*100 + d, con

@@ -250,6 +250,17 @@ export const GenresResponseSchema = z.object({
     .optional()
 });
 
+/** GET /rest/getScanStatus → scanStatus (count = nº de canciones indexadas). */
+export const ScanStatusResponseSchema = z.object({
+  scanStatus: z.object({
+    scanning: z.boolean().optional(),
+    count: z.number().optional(),
+    folderCount: z.number().optional(),
+    lastScan: z.string().optional()
+  })
+});
+export type NavidromeScanStatus = z.infer<typeof ScanStatusResponseSchema>['scanStatus'];
+
 /** GET /rest/getArtists → artists.index[].artist[] (alphabetic indexing) */
 export const ArtistsResponseSchema = z.object({
   artists: z.object({
