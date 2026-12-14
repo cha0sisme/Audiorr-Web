@@ -22,6 +22,7 @@
     filterMyPlaylists
   } from '$utils/playlist-section-mappers';
   import { credentials } from '$stores/credentials.svelte';
+  import type { NavidromeAlbum } from '$types/navidrome';
   import CreatePlaylistButton from '$components/shared/CreatePlaylistButton.svelte';
 
   type LibraryType =
@@ -108,6 +109,101 @@
     enabled: credentials.isConfigured && kind === 'album',
     staleTime: type === 'new-releases' ? 60 * 60 * 1000 : 0
   }));
+
+  // ============================================================================
+  // Paginación ("cargar más") para listas de álbumes con orden estable.
+  //
+  // La primera página sale de la caché compartida con la Home (arriba); las
+  // siguientes van en estado local con offset. NO se usa createInfiniteQuery
+  // sobre ['albumList2', …] porque cambiaría la forma de esa caché y rompería
+  // la Home. `random` no pagina (cada página sería otro sorteo) y
+  // `new-releases` es una consulta por año ya acotada.
+  // Dedupe por id: si entran álbumes nuevos entre páginas el offset se
+  // desplaza y repetiría ítems (y las keys duplicadas del {#each} rompen).
+  // ============================================================================
+  const PAGE_SIZE = HOME_SIZE;
+  const paginates = $derived(
+    kind === 'album' && (type === 'recent' || type === 'most-played' || type === 'newest')
+  );
+
+  // Estado de paginación etiquetado con el tipo al que pertenece: al cambiar
+  // de tipo (misma página, otro params.type) se ignora en el mismo render,
+  // sin esperar a un $effect (evita un frame mezclando listas) y una petición
+  // en vuelo del tipo anterior no bloquea el botón del nuevo.
+  type PageState = {
+    forType: LibraryType;
+    extra: NavidromeAlbum[];
+    loading: boolean;
+    exhausted: boolean;
+    error: boolean;
+  };
+  const emptyPage = (t: LibraryType): PageState => ({
+    forType: t,
+    extra: [],
+    loading: false,
+    exhausted: false,
+    error: false
+  });
+  let pageState = $state<PageState>(emptyPage('recent'));
+  const current = $derived(pageState.forType === type ? pageState : emptyPage(type));
+  const extraAlbums = $derived(current.extra);
+  const loadingMore = $derived(current.loading);
+  const exhausted = $derived(current.exhausted);
+  const loadMoreError = $derived(current.error);
+
+  const albums = $derived.by<NavidromeAlbum[]>(() => {
+    const first = albumsQ.data ?? [];
+    if (extraAlbums.length === 0) return first;
+    const seen = new Set(first.map((a) => a.id));
+    const out = [...first];
+    for (const a of extraAlbums) {
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      out.push(a);
+    }
+    return out;
+  });
+
+  async function loadMore() {
+    if (!paginates || loadingMore || exhausted || !albumsQ.data) return;
+    const requestedType = type;
+    const base = current;
+    // La Home trae menos de una página → no hay más.
+    if (albumsQ.data.length < PAGE_SIZE) {
+      pageState = { ...base, exhausted: true };
+      return;
+    }
+    pageState = { ...base, loading: true, error: false };
+    // Offset = lo ya pedido (primera página + extras crudos), no lo
+    // deduplicado, para no volver a pedir la misma ventana.
+    const offset = albumsQ.data.length + base.extra.length;
+    try {
+      const page = await nav.getAlbumList2(albumListType, PAGE_SIZE, offset);
+      if (requestedType !== type) return; // la vista cambió de tipo
+      pageState = {
+        ...pageState,
+        extra: [...base.extra, ...page],
+        loading: false,
+        exhausted: page.length < PAGE_SIZE
+      };
+    } catch {
+      if (requestedType !== type) return;
+      pageState = { ...pageState, loading: false, error: true };
+    }
+  }
+
+  /** Carga automática al acercarse al final (con botón de respaldo). */
+  function autoLoad(node: HTMLElement) {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
+      },
+      { rootMargin: '600px 0px' }
+    );
+    io.observe(node);
+    return { destroy: () => io.disconnect() };
+  }
 
   // ============================================================================
   // Playlists — múltiples sub-tipos.
@@ -233,7 +329,7 @@
     </VirtualGrid>
   {:else if kind === 'album'}
     {#if albumsQ.data}
-      {#each albumsQ.data as a (a.id)}
+      {#each albums as a (a.id)}
         {@const props = albumToCardProps(a)}
         <AlbumCard
           {...props}
@@ -257,4 +353,58 @@
     {/if}
   {/if}
 </SeeAllGrid>
+
+{#if paginates && albumsQ.data && !exhausted}
+  <div class="load-more" use:autoLoad aria-live="polite">
+    <button
+      type="button"
+      class="load-more-btn"
+      onclick={() => void loadMore()}
+      disabled={loadingMore}
+    >
+      {#if loadingMore}
+        Cargando…
+      {:else if loadMoreError}
+        No se pudo cargar. Reintentar
+      {:else}
+        Cargar más
+      {/if}
+    </button>
+  </div>
+{/if}
+
+<style>
+  .load-more {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-6) var(--space-4) var(--space-8);
+  }
+  .load-more-btn {
+    min-height: 36px;
+    padding: 0 var(--space-5);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--bg-surface-elevated);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background var(--duration-fast) var(--ease-ios-default),
+      color var(--duration-fast) var(--ease-ios-default);
+  }
+  .load-more-btn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+  .load-more-btn:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .load-more-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+</style>
 
