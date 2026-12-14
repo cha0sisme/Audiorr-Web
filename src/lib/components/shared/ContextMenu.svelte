@@ -44,6 +44,7 @@
    */
   import { onMount, tick } from 'svelte';
   import { CaretLeft, CaretRight } from 'phosphor-svelte';
+  import { claimExclusiveOverlay } from '$utils/exclusive-overlay';
 
   type Props = {
     open: boolean;
@@ -74,6 +75,13 @@
   function focusItem(idx: number) {
     itemRefs[idx]?.focus();
   }
+
+  // Solo un menú/overlay abierto en toda la app: abrir este cierra el
+  // anterior (antes el clic derecho abría menús nuevos sin cerrar los previos).
+  $effect(() => {
+    if (!open) return;
+    return claimExclusiveOverlay(() => onClose());
+  });
 
   // Reset del stack cada vez que el menu se cierra — la próxima apertura
   // empieza desde la raíz.
@@ -154,16 +162,35 @@
       if (!menuEl) return;
       const target = e.target as Node;
       if (menuEl.contains(target)) return;
-      // Buscar trigger por aria-expanded="true" — si el click es sobre él,
-      // dejamos que el toggle se haga (no cerramos acá).
-      const trigger = (target as Element).closest?.('[aria-expanded="true"]');
-      if (trigger) return;
+      // Click sobre NUESTRO trigger (hermano del menú dentro del mismo anchor):
+      // dejamos que el toggle se haga. Antes valía cualquier elemento con
+      // aria-expanded="true" de la página (acordeones, otros menús) y el menú
+      // no se cerraba al pulsar dentro de ellos.
+      const el = target as Element;
+      const trigger = el.closest?.('[aria-expanded="true"]');
+      if (trigger && menuEl.parentElement?.contains(trigger)) return;
+      // Trigger de OTRO menú: no tragamos el click — que se abra el nuevo; el
+      // singleton cierra este.
+      if (el.closest?.('[aria-haspopup="menu"]')) {
+        onClose();
+        return;
+      }
       e.stopPropagation();
       e.preventDefault();
       onClose();
     }
+    // Clic derecho fuera también cierra (no dispara 'click').
+    function onDocContextMenu(e: MouseEvent) {
+      if (!open || !menuEl) return;
+      if (menuEl.contains(e.target as Node)) return;
+      onClose();
+    }
     document.addEventListener('click', onDocClick, true);
-    return () => document.removeEventListener('click', onDocClick, true);
+    document.addEventListener('contextmenu', onDocContextMenu, true);
+    return () => {
+      document.removeEventListener('click', onDocClick, true);
+      document.removeEventListener('contextmenu', onDocContextMenu, true);
+    };
   });
 </script>
 

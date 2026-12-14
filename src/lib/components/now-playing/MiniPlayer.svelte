@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { claimExclusiveOverlay } from '$utils/exclusive-overlay';
   import {
     Play, Pause, SkipForward, SkipBack, Shuffle, Repeat,
     MusicNote, Queue, YoutubeLogo, SpeakerHigh,
@@ -125,6 +126,14 @@
 
   // Device picker state — local al MiniPlayer (no necesita prop drill).
   let devicePickerOpen = $state(false);
+  // Un solo overlay abierto en toda la app (ver $utils/exclusive-overlay).
+  $effect(() => {
+    if (!devicePickerOpen) return;
+    return claimExclusiveOverlay(() => {
+      devicePickerOpen = false;
+      onDevicePickerOpenChange(false);
+    });
+  });
   let deviceBtnEl: HTMLButtonElement | null = $state(null);
   /** Indicador verde en el botón cuando hay un device activo distinto al
       local (estamos viendo remote o casteando). */

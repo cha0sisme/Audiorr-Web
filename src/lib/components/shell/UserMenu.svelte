@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { claimExclusiveOverlay } from '$utils/exclusive-overlay';
   import { User, Gear, SignOut, CaretUp, Wrench } from 'phosphor-svelte';
   import { createQuery } from '@tanstack/svelte-query';
   import { credentials } from '$stores/credentials.svelte';
@@ -75,6 +76,12 @@
   function close() {
     open = false;
   }
+
+  // Un solo overlay abierto en toda la app (ver $utils/exclusive-overlay).
+  $effect(() => {
+    if (!open) return;
+    return claimExclusiveOverlay(() => (open = false));
+  });
 
   function handleProfile() {
     close();

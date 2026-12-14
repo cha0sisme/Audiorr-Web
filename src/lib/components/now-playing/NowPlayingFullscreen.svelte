@@ -41,6 +41,7 @@
    *     del fullscreen, slide desde la derecha.
    */
   import { tick } from 'svelte';
+  import { claimExclusiveOverlay } from '$utils/exclusive-overlay';
   import { fade } from 'svelte/transition';
   import { cubicOut, cubicIn } from 'svelte/easing';
   import { goto } from '$app/navigation';
@@ -475,6 +476,15 @@
   // ─── Context menu (placeholder MVP) ─────────────────────────────────────
   let menuOpen = $state(false);
   let menuBtnEl: HTMLButtonElement | null = $state(null);
+  // Un solo overlay abierto en toda la app (ver $utils/exclusive-overlay).
+  $effect(() => {
+    if (!menuOpen) return;
+    return claimExclusiveOverlay(() => (menuOpen = false));
+  });
+  $effect(() => {
+    if (!devicePickerOpen) return;
+    return claimExclusiveOverlay(() => (devicePickerOpen = false));
+  });
   function navigateAlbum() {
     if (!qmCurrent?.albumId) return;
     menuOpen = false;
@@ -936,6 +946,8 @@
               class:active-mode={deviceActive || devicePickerOpen}
               class:just-clicked={just.connect}
               aria-label="Dispositivos"
+              aria-haspopup="menu"
+              aria-expanded={devicePickerOpen}
               onclick={() => { flash('connect'); devicePickerOpen = !devicePickerOpen; }}
             >
               <Broadcast size={20} weight="regular" />

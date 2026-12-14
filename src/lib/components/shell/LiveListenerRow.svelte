@@ -15,6 +15,7 @@
    * (presencia social fuera del sistema de firmas Audiorr/Audiorr Engine).
    */
   import { createQuery } from '@tanstack/svelte-query';
+  import { claimExclusiveOverlay } from '$utils/exclusive-overlay';
   import { User, ChatCircle, MusicNote } from 'phosphor-svelte';
   import { getCoverArtUrl } from '$services/NavidromeService';
   import * as user from '$services/user';
@@ -91,6 +92,12 @@
   function close() {
     open = false;
   }
+
+  // Un solo overlay abierto en toda la app (ver $utils/exclusive-overlay).
+  $effect(() => {
+    if (!open) return;
+    return claimExclusiveOverlay(() => (open = false));
+  });
 
   $effect(() => {
     if (!open) {
