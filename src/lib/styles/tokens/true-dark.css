@@ -83,6 +83,16 @@
   /* Sobre negro la sombra no se ve: el hairline define el tile. */
   --see-all-card-shadow: inset 0 0 0 1px var(--border-subtle);
   --see-all-card-shadow-hover: inset 0 0 0 1px var(--border-default);
+
+  /* Tarjetas de estado del Housekeeping («sala de control»): la superficie
+     azul-acero chocaba con el negro neutro. Mismo escalón que el resto de
+     paneles; el color queda solo en los estados (calm/watch/alert/good). */
+  --sec-surface:        var(--gray-2);
+  --sec-surface-raised: var(--gray-4);
+  --sec-border:         var(--border-subtle);
+  --sec-border-strong:  var(--border-default);
+  --sec-dot:            var(--gray-a3);
+  --sec-spark-baseline: var(--gray-a5);
 }
 
 /* La capa P3 de primitives.css redefine los grises en oklch con hue 249:

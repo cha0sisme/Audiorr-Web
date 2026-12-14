@@ -632,6 +632,15 @@
   --see-all-card-shadow: var(--shadow-sm);
   --see-all-card-shadow-hover: var(--shadow-md);
 
+  /* Gráficos de análisis (Housekeeping › Biblioteca). Descriptivos, no de
+     estado: todo en neutro y un solo acento donde está el foco de lectura;
+     los colores de estado (--sec-*) quedan reservados para la salud. */
+  --viz-neutral: var(--gray-8);
+  --viz-muted:   var(--gray-6);
+  --viz-focus:   var(--accent);
+  --viz-track:   var(--gray-a3);
+  --viz-grid:    var(--gray-a4);
+
 
   /* ==========================================================================
      INTERACTION STATES
