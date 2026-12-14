@@ -199,6 +199,11 @@ export type SongListItem = {
       (plural, abre mini-modal); si viene undefined o length===1, queda
       "Ver artista" (singular) que navega al artistId principal. */
   artists?: NavidromeItemArtist[] | undefined;
+  /** NavidromeSong original. Las acciones de cola ("Añadir a continuación" /
+      "Añadir a la cola") lo usan para construir la PersistableSong completa:
+      sin él se perdían coverArt (la cola salía sin carátula), el artista en
+      vistas de álbum y los tags ReplayGain. */
+  song?: NavidromeSong | undefined;
 };
 
 /** Convierte NavidromeSong → SongListItem. Pasa `includeArtist: true` para
@@ -222,6 +227,7 @@ export function songToListItem(
     album: song.album,
     albumId: song.albumId,
     artistId: song.artistId,
-    artists: song.artists
+    artists: song.artists,
+    song
   };
 }

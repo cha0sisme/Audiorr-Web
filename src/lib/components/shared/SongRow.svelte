@@ -13,7 +13,8 @@
     YoutubeLogo,
     Hash,
     Tag,
-    Info
+    Info,
+    Queue
   } from 'phosphor-svelte';
   import EqualizerIcon from './EqualizerIcon.svelte';
   import ExplicitBadge from './ExplicitBadge.svelte';
@@ -112,6 +113,15 @@
           // ArtistDetail/Playlist/Album el item ya trae artist/album/etc, así
           // que construímos PersistableSong directo sin pasar por NavidromeSong.
           queueManager.insertNextItem(track, artist);
+        }
+      },
+      {
+        // Mirror iOS SongListView (L.playNext + L.addToQueue): append al
+        // final de la cola actual, no tras la canción en curso.
+        label: 'Añadir a la cola',
+        icon: Queue,
+        action: () => {
+          queueManager.addToQueueItem(track, artist);
         }
       },
       {

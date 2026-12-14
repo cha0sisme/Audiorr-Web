@@ -2,7 +2,7 @@
   import PageTitle from '$components/shared/PageTitle.svelte';
   import { page } from '$app/state';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { User, DotsThree, Plus, ListPlus, Shuffle, Pause } from 'phosphor-svelte';
+  import { User, DotsThree, Plus, ListPlus, Queue, Shuffle, Pause } from 'phosphor-svelte';
   import HeroPlayButton from '$components/shared/HeroPlayButton.svelte';
   import HeroCircleButton from '$components/shared/HeroCircleButton.svelte';
   import SmartMixButton from '$components/shared/SmartMixButton.svelte';
@@ -383,6 +383,13 @@
       icon: Plus,
       action: () => {
         if (allTopSongs.length > 0) queueManager.insertNextMany(allTopSongs);
+      }
+    },
+    {
+      label: 'Añadir a la cola',
+      icon: Queue,
+      action: () => {
+        if (allTopSongs.length > 0) queueManager.addToQueueMany(allTopSongs);
       }
     },
     {

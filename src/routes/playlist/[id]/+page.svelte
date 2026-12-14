@@ -231,6 +231,13 @@
       }
     },
     {
+      label: 'Añadir a la cola',
+      icon: Queue,
+      action: () => {
+        if (songs.length > 0) queueManager.addToQueueMany(songs);
+      }
+    },
+    {
       label: 'Añadir a Playlist',
       icon: ListPlus,
       action: () => {

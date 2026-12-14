@@ -104,6 +104,9 @@ export function songListItemToPersistable(
   item: SongListItem,
   fallbackArtist?: string
 ): PersistableSong {
+  // Con el NavidromeSong original la conversión es completa (carátula,
+  // artista real, ReplayGain). El resto es el fallback para items sin él.
+  if (item.song) return navidromeSongToPersistable(item.song);
   const artist = item.artist ?? fallbackArtist ?? 'Unknown';
   return {
     id: item.id,
@@ -603,6 +606,28 @@ class QueueManager {
   /** Append al final, en queue y originalQueue. */
   addToQueue(song: NavidromeSong): void {
     this.addToQueuePersistable(navidromeSongToPersistable(song));
+  }
+
+  /** Append de varias al final (menús de álbum/artista/playlist), en orden.
+      Mirror de addToQueue: si la cola estaba vacía arranca la primera. */
+  addToQueueMany(songs: NavidromeSong[]): void {
+    if (songs.length === 0) return;
+    const persistable = songs.map(navidromeSongToPersistable);
+    const wasEmpty = this.queue.length === 0;
+    this.queue = [...this.queue, ...persistable];
+    this.originalQueue = [...this.originalQueue, ...persistable];
+    if (this.currentIndex < 0) this.currentIndex = 0;
+    this.persistState();
+    if (wasEmpty) {
+      this.clearRestoreState();
+      this.playCurrentSong();
+    }
+  }
+
+  /** Append al final desde el SongListItem que rinde SongRow ("Añadir a la
+      cola", mirror iOS SongListView L.addToQueue). */
+  addToQueueItem(item: SongListItem, fallbackArtist?: string): void {
+    this.addToQueuePersistable(songListItemToPersistable(item, fallbackArtist));
   }
 
   addToQueuePersistable(song: PersistableSong): void {
