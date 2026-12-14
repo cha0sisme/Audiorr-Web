@@ -20,9 +20,12 @@
     href?: string | undefined;
     /** Pre-fetch del hero del cover (600 vs 300 de la card) on hover/focus. */
     prefetchHero?: () => void;
+    /** Sustituye la carga por id del botón Play: para contextos que no son
+        una playlist de Navidrome (p.ej. el top semanal en recientes). */
+    onPlay?: (() => void) | undefined;
   };
 
-  let { id, name, songCount, owner, coverUrl, href = '#', prefetchHero, ...rest }: Props = $props();
+  let { id, name, songCount, owner, coverUrl, href = '#', prefetchHero, onPlay, ...rest }: Props = $props();
 
   const isCurrent = $derived(player.isPlayingFrom('playlist', id));
 
@@ -41,6 +44,10 @@
   async function handlePlayClick(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    if (onPlay) {
+      onPlay();
+      return;
+    }
     if (loadingPlay) return;
     loadingPlay = true;
     try {
@@ -94,7 +101,7 @@
   const previewQ = createQuery(() => ({
     queryKey: ['playlist', id],
     queryFn: () => nav.getPlaylist(id),
-    enabled: visible && !/^(mix|smart)-/.test(id),
+    enabled: visible && !/^(?:mix-|smart-|top-weekly$)/.test(id),
     // Los artistas de una playlist cambian poco — 1h. PlaylistDetail tiene la
     // misma key sin staleTime explícito (default 0) → si el usuario abre el
     // detail y luego vuelve, la card sigue caliente.

@@ -24,6 +24,9 @@ export type ParsedOrigin =
   | { kind: 'artist'; id: string }
   | { kind: 'top-weekly' };
 
+/** Nombre visible del contexto «top semanal» (indicador de origen y recientes). */
+export const TOP_WEEKLY_TITLE = 'Lo más escuchado esta semana';
+
 export function parseOrigin(contextUri: string | null | undefined): ParsedOrigin | null {
   if (!contextUri) return null;
 

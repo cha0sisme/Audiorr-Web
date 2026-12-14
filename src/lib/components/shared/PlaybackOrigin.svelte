@@ -25,7 +25,7 @@
   import { getPlaylistCoverUrl } from '$services/dailyMixes';
   import CoverImage from '$components/shared/CoverImage.svelte';
   import { tooltip } from '$lib/actions/tooltip';
-  import { parseOrigin, type ParsedOrigin } from '$utils/playback-origin';
+  import { parseOrigin, type ParsedOrigin, TOP_WEEKLY_TITLE } from '$utils/playback-origin';
 
   type Props = {
     /** 'viewer' → línea blanca inline en el NowPlaying. 'sidebar' → fila estilo
@@ -94,10 +94,10 @@
       return {
         glyph: ChartBar as IconComp,
         prefix: '',
-        name: 'Lo más escuchado esta semana',
+        name: TOP_WEEKLY_TITLE,
         href: null,
         coverUrl: null,
-        aria: 'Reproduciendo desde Lo más escuchado esta semana'
+        aria: `Reproduciendo desde ${TOP_WEEKLY_TITLE}`
       };
     }
     const data = resolveQ.data;

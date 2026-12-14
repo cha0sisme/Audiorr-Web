@@ -41,7 +41,7 @@
   const playlistQ = createQuery(() => ({
     queryKey: ['playlist', id],
     queryFn: () => nav.getPlaylist(id),
-    enabled: contextType === 'playlist' && !/^(mix|smart)-/.test(id),
+    enabled: contextType === 'playlist' && !/^(?:mix-|smart-|top-weekly$)/.test(id),
     staleTime: 60 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     retry: false

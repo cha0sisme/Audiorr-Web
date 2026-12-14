@@ -24,6 +24,7 @@
   import { queueManager } from '$services/QueueManager.svelte';
   import { credentials } from '$stores/credentials.svelte';
   import type { RecentContextItem, TopWeeklySong } from '$types/backend';
+  import { TOP_WEEKLY_TITLE } from '$utils/playback-origin';
   import type { NavidromeSong } from '$types/navidrome';
 
   // Saludo dinámico por hora — una sola línea, sin username (decisión UI:
@@ -131,6 +132,8 @@
   // director 2026-05-09: SmartMix no debe aparecer nunca en Jump Back In.
   // ===========================================================================
 
+  const TOP_WEEKLY_URI = 'playlist:top-weekly';
+
   const recentContextsQ = createQuery(() => ({
     queryKey: ['recentContexts', credentials.current?.username ?? ''],
     queryFn: () => stats.getRecentContexts(credentials.current!.username),
@@ -168,6 +171,13 @@
       .map((ctx) =>
         ctx.type === 'artist' && ctx.artist ? { ...ctx, title: ctx.artist } : ctx
       )
+      // El top semanal se reproduce con un id centinela (`playlist:top-weekly`)
+      // que no es una playlist real: sin esto salía sin carátula, con el título
+      // de la última canción y enlazando a /playlist/top-weekly (404). Mismo
+      // nombre que usa «Reproduciendo desde» (PlaybackOrigin).
+      .map((ctx) =>
+        ctx.contextUri === TOP_WEEKLY_URI ? { ...ctx, title: TOP_WEEKLY_TITLE } : ctx
+      )
   );
 
   const topWeeklyQ = createQuery(() => ({
@@ -180,6 +190,14 @@
     gcTime: 60 * 60 * 1000
   }));
   const topWeekly = $derived(topWeeklyQ.data ?? []);
+
+  /** Carátula del contexto «top semanal» en recientes: la del nº 1 del chart
+      (identidad estable), o la de la última pista escuchada si el chart aún
+      no ha cargado. */
+  function topWeeklyCover(ctx: RecentContextItem, size: number): string | undefined {
+    const art = topWeekly[0]?.cover_art ?? ctx.coverArtId;
+    return art ? getCoverArtUrl(art, size) : undefined;
+  }
 
   // Quick-play grid: primeros 6 contexts. Si vacío → fallback a newest albums.
   type QuickItem =
@@ -329,6 +347,14 @@
             href={`/album/${ctx.id}`}
             prefetchHero={() => prefetchCover(ctx.coverArtId ?? undefined, 600)}
           />
+        {:else if ctx.contextUri === TOP_WEEKLY_URI}
+          <QuickAccessCard
+            id="top-weekly"
+            contextType="playlist"
+            title={ctx.title}
+            coverUrl={topWeeklyCover(ctx, 120)}
+            href="/#top-weekly"
+          />
         {:else if ctx.type === 'playlist'}
           <QuickAccessCard
             id={ctx.id}
@@ -365,7 +391,7 @@
   <!-- Top semanal: 2 columnas de 5 (Top 10 con tendencias). Solo aparece
        si el backend devolvió data — wrapped.db vacío = sin sección. -->
   {#if topWeekly.length > 0}
-    <section class="top-weekly" aria-label="Top semanal">
+    <section class="top-weekly" id="top-weekly" aria-label="Top semanal">
       <header class="section-header">
         <h2>Top semanal</h2>
         <p>Lo más escuchado de la semana</p>
@@ -386,6 +412,15 @@
             coverUrl={ctx.coverArtId ? getCoverArtUrl(ctx.coverArtId, 300) : undefined}
             href={`/album/${ctx.id}`}
             prefetchHero={() => prefetchCover(ctx.coverArtId ?? undefined, 600)}
+          />
+        {:else if ctx.contextUri === TOP_WEEKLY_URI}
+          <PlaylistCard
+            id="top-weekly"
+            name={ctx.title}
+            coverUrl={topWeeklyCover(ctx, 300)}
+            href="/#top-weekly"
+            prefetchHero={() => {}}
+            onPlay={() => playTopWeekly(0)}
           />
         {:else if ctx.type === 'playlist'}
           <PlaylistCard
