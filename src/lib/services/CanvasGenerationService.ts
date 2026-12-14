@@ -191,29 +191,6 @@ export async function enqueueCanvasJob(
   throw new CanvasGenerateError('server', msg);
 }
 
-/** Estado de un job. 404 → null. Otros errores tiran `CanvasGenerateError`
-    con `kind: 'server'`. */
-export async function getCanvasJob(jobId: string): Promise<CanvasGenerationJob | null> {
-  let res: Response;
-  try {
-    res = await backendService.authedFetch(
-      `/api/canvas/generate/jobs/${encodeURIComponent(jobId)}`,
-      { headers: authHeaders() }
-    );
-  } catch (e) {
-    throw new CanvasGenerateError(
-      'server',
-      e instanceof Error ? e.message : 'Error de red'
-    );
-  }
-  if (res.status === 404) return null;
-  if (!res.ok) {
-    throw new CanvasGenerateError('server', `Backend ${res.status}: ${res.statusText}`);
-  }
-  const json = await res.json();
-  return CanvasGenerationJobSchema.parse(json);
-}
-
 /** Lista jobs en memoria del backend. Útil para histórico reciente. */
 export async function listCanvasJobs(): Promise<CanvasGenerationJobList> {
   let res: Response;

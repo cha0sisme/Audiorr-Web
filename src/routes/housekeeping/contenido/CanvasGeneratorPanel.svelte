@@ -5,13 +5,17 @@
    * Flujo:
    *   1) Buscar canción en Navidrome.
    *   2) Pegar URL de YouTube + elegir modo (random | loop).
-   *   3) Generar → encola job, polling cada 1s hasta done/failed.
+   *   3) Generar → encola el job en la cola FIFO del backend y el panel queda
+   *      libre para mandar más. La lista de cola (en cola / en curso /
+   *      recientes) la pinta el store `canvasJobs`, que también recoge los
+   *      jobs enviados desde el menú de 3 puntos de las canciones.
    *   4) Si ya existe canvas para esta canción → modal de confirmación
    *      con phone-frame del canvas actual + opción "Reemplazar" (force:true).
-   *   5) Al done → mostrar .mp4 resultante, invalidar caches de canvas.
+   *   5) Al terminar un job → toast + invalidar caches de canvas (store).
    *
    * Servicio: $services/CanvasGenerationService.ts
    */
+  import { untrack } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import {
     MagnifyingGlass,
@@ -22,24 +26,25 @@
     Warning,
     YoutubeLogo,
     ArrowsClockwise,
-    SlidersHorizontal,
     Sparkle,
     Repeat,
-    Play
+    Clock
   } from 'phosphor-svelte';
   import * as nav from '$services/NavidromeService';
   import { getCoverArtUrl } from '$services/NavidromeService';
   import { backendService } from '$services/BackendService.svelte';
-  import { invalidateCanvas } from '$services/CanvasService';
   import {
     enqueueCanvasJob,
-    getCanvasJob,
     isLikelyYoutubeUrl,
     extractYoutubeVideoId,
     canonicalYoutubeUrl,
     CanvasGenerateError
   } from '$services/CanvasGenerationService';
   import AdminPanel from '$components/housekeeping/AdminPanel.svelte';
+  import CanvasAdvancedSettings from '$components/shared/CanvasAdvancedSettings.svelte';
+  import { canvasJobs } from '$stores/canvas-jobs.svelte';
+  import { groupJobs } from '$utils/canvasJobs';
+  import { DEFAULT_CANVAS_SETTINGS } from '$utils/canvasFragments';
   import { credentials } from '$stores/credentials.svelte';
   import { toasts } from '$stores/toasts.svelte';
   import type { NavidromeSong } from '$types/navidrome';
@@ -82,9 +87,8 @@
   let youtubeUrl = $state('');
   let mode = $state<CanvasGenerateMode>('random');
   let showAdvanced = $state(false);
-  let fragments = $state(4);
-  let fragmentSec = $state(2);
-  let durationSec = $state(7);
+  // 5 fragmentos × 3 s = 15 s; los tres valores van enlazados (CanvasAdvancedSettings).
+  let settings = $state({ ...DEFAULT_CANVAS_SETTINGS });
 
   const urlOk = $derived(youtubeUrl.length === 0 || isLikelyYoutubeUrl(youtubeUrl));
   // Detecta si el enlace pegado arrastra parámetros de más (list, index, t, si…)
@@ -98,26 +102,24 @@
     !!selectedSong && youtubeUrl.trim().length > 0 && urlOk
   );
 
-  // ─── Estado del job activo ────────────────────────────────────────────
-  let activeJobId = $state<string | null>(null);
+  // ─── Envío ────────────────────────────────────────────────────────────
+  // El panel NO se bloquea mientras hay jobs: cada envío queda en la cola FIFO
+  // del backend y se ve en la lista de abajo. `submitting` solo cubre el POST.
   let pendingForceCanvas = $state<CanvasEntry | null>(null);
   let submitting = $state(false);
 
-  // Polling tipo TanStack — refetchInterval dinámico (más frecuente cuando
-  // running, parado cuando terminó).
-  const jobQ = createQuery(() => ({
-    queryKey: ['hk-cangen-job', activeJobId],
-    queryFn: () => getCanvasJob(activeJobId!),
-    enabled: !!activeJobId,
-    refetchInterval: (q) => {
-      const job = q.state.data as CanvasGenerationJob | null | undefined;
-      if (!job) return 1000;
-      if (job.status === 'queued' || job.status === 'running') return 1000;
-      return false;
-    },
-    refetchOnWindowFocus: false
-  }));
-  const job = $derived(jobQ.data ?? null);
+  const grouped = $derived(groupJobs(canvasJobs.jobs));
+  const hasAnyJob = $derived(canvasJobs.jobs.length > 0);
+
+  // Recoge jobs lanzados desde otro sitio (menú de 3 puntos) y, cuando uno
+  // termina, invalida las queries propias de esta página.
+  $effect(() => {
+    untrack(() => void canvasJobs.refresh());
+    return canvasJobs.onFinished((j) => {
+      void queryClient.invalidateQueries({ queryKey: ['hk-canvas-existing', j.songId] });
+      void queryClient.invalidateQueries({ queryKey: ['hk-canvas-search'] });
+    });
+  });
 
   // ─── Estado actual de canvas para la canción (para hint "ya tiene") ───
   const existingQ = createQuery(() => ({
@@ -147,67 +149,50 @@
     existingCanvas ? existingCanvasVideoUrl(existingCanvas) : null
   );
 
-  // ─── Cuando un job termina → invalidar canvas caches ──────────────────
-  let lastDoneJobId = $state<string | null>(null);
-  $effect(() => {
-    if (!job) return;
-    if ((job.status === 'done' || job.status === 'failed') && job.id !== lastDoneJobId) {
-      lastDoneJobId = job.id;
-      if (job.status === 'done') {
-        invalidateCanvas(job.songId);
-        void queryClient.invalidateQueries({
-          queryKey: ['hk-canvas-existing', job.songId]
-        });
-        toasts.success(
-          'Canvas generado',
-          `«${job.songTitle}» — listo. Suena en NowPlaying en cuanto vuelva a reproducir.`
-        );
-      } else if (job.error) {
-        toasts.error('Generación fallida', job.error);
-      }
-    }
-  });
-
   // ─── Acciones del UI ──────────────────────────────────────────────────
   function handleSelectSong(s: NavidromeSong) {
     selectedSong = s;
     searchValue = '';
     searchDebounced = '';
-    activeJobId = null;
     pendingForceCanvas = null;
   }
   function handleClearSelection() {
     selectedSong = null;
     youtubeUrl = '';
-    activeJobId = null;
     pendingForceCanvas = null;
   }
 
   async function submit(force: boolean) {
     if (!selectedSong || !canGenerate || submitting) return;
     submitting = true;
+    const song = selectedSong;
     try {
       const r = await enqueueCanvasJob({
-        songId: selectedSong.id,
+        songId: song.id,
         youtubeUrl: youtubeUrl.trim(),
         mode,
-        fragments,
-        fragmentSec,
-        durationSec,
+        fragments: settings.fragments,
+        fragmentSec: settings.fragmentSec,
+        durationSec: settings.durationSec,
         force
       });
-      activeJobId = r.jobId;
+      canvasJobs.notifyEnqueued(r.job);
+      toasts.success('Canvas en cola', `«${song.title}» — se generará en cuanto sea su turno.`);
       pendingForceCanvas = null;
+      // Listo para el siguiente: vaciamos canción y URL, mantenemos modo y ajustes.
+      selectedSong = null;
+      youtubeUrl = '';
     } catch (e) {
       if (e instanceof CanvasGenerateError) {
         if (e.kind === 'existing-canvas' && e.existingCanvas) {
           pendingForceCanvas = e.existingCanvas;
-        } else if (e.kind === 'existing-job' && e.existingJob) {
-          activeJobId = e.existingJob.id;
+        } else if (e.kind === 'existing-job') {
+          // Mutex por canción del backend: aviso, no error.
           toasts.info(
-            'Ya había un job en curso',
-            'Te muestro su progreso en lugar de encolar otro.'
+            'Ya estaba en cola',
+            `«${song.title}» ya tiene un job en cola o en curso; lo ves en la lista.`
           );
+          canvasJobs.notifyEnqueued(e.existingJob);
         } else if (e.kind === 'bad-request') {
           toasts.warning('Datos no válidos', e.message);
         } else if (e.kind === 'not-found-song') {
@@ -236,21 +221,7 @@
     pendingForceCanvas = null;
   }
 
-  function resetAfterDone() {
-    activeJobId = null;
-    youtubeUrl = '';
-  }
-  async function regenerate() {
-    activeJobId = null;
-    await submit(true);
-  }
-
   // ─── Helpers de UI ────────────────────────────────────────────────────
-  function jobOutputVideoUrl(j: CanvasGenerationJob): string | null {
-    if (!j.outputUrl) return null;
-    const apiPath = j.outputUrl.replace(/^\/canvas-files\//, '/api/canvas/files/');
-    return backendService.fileUrl(apiPath);
-  }
   function existingCanvasVideoUrl(c: CanvasEntry): string | null {
     if (c.localPath) {
       const apiPath = c.localPath.replace(/^\/canvas-files\//, '/api/canvas/files/');
@@ -276,6 +247,11 @@
   function phaseIndex(p: CanvasGenerationPhase | null): number {
     if (!p) return -1;
     return PHASES.indexOf(p);
+  }
+  function jobSummary(j: CanvasGenerationJob): string {
+    return j.mode === 'loop'
+      ? `loop · ${j.durationSec} s`
+      : `${j.fragments} × ${j.fragmentSec} s = ${j.durationSec} s`;
   }
 </script>
 
@@ -381,7 +357,7 @@
             type="button"
             class="hk-btn-ghost"
             onclick={handleClearSelection}
-            disabled={submitting || (!!job && (job.status === 'queued' || job.status === 'running'))}
+            disabled={submitting}
           >
             Cambiar
           </button>
@@ -468,7 +444,7 @@
           <Sparkle size={13} weight={mode === 'random' ? 'fill' : 'regular'} />
           <span>
             <strong>Fragmentos aleatorios</strong>
-            <em>4 cortes de ~2s tipo collage (Spotify-style)</em>
+            <em>{settings.fragments} cortes de {settings.fragmentSec} s tipo collage (Spotify-style)</em>
           </span>
         </button>
         <button
@@ -486,58 +462,14 @@
         </button>
       </div>
 
-      <button
-        type="button"
-        class="hk-advanced-toggle"
-        onclick={() => (showAdvanced = !showAdvanced)}
-      >
-        <SlidersHorizontal size={11} weight="bold" />
-        {showAdvanced ? 'Ocultar ajustes avanzados' : 'Ajustes avanzados'}
-      </button>
-
-      {#if showAdvanced}
-        <div class="hk-advanced">
-          {#if mode === 'random'}
-            <label class="hk-field">
-              <span>Fragmentos <em>(1–8)</em></span>
-              <input
-                type="number"
-                min="1"
-                max="8"
-                bind:value={fragments}
-                disabled={submitting}
-              />
-            </label>
-            <label class="hk-field">
-              <span>Segundos por fragmento <em>(1–5)</em></span>
-              <input
-                type="number"
-                min="1"
-                max="5"
-                bind:value={fragmentSec}
-                disabled={submitting}
-              />
-            </label>
-          {/if}
-          <label class="hk-field">
-            <span>Duración total <em>(3–15s)</em></span>
-            <input
-              type="number"
-              min="3"
-              max="15"
-              bind:value={durationSec}
-              disabled={submitting}
-            />
-          </label>
-        </div>
-      {/if}
+      <CanvasAdvancedSettings bind:mode bind:settings bind:open={showAdvanced} disabled={submitting} />
 
       <div class="hk-step-actions">
         <button
           type="button"
           class="hk-btn-primary"
           onclick={() => submit(false)}
-          disabled={!canGenerate || submitting || (!!job && (job.status === 'queued' || job.status === 'running'))}
+          disabled={!canGenerate || submitting}
         >
           {#if submitting}
             <ArrowsClockwise size={13} weight="bold" class="hk-cangen-spin" />
@@ -550,81 +482,86 @@
     </div>
   </div>
 
-  <!-- Paso 3: progreso del job ───────────────────────────────────────── -->
-  {#if job}
+  <!-- Paso 3: cola de generación (store canvasJobs) ──────────────────── -->
+  {#if hasAnyJob}
     <div class="hk-step">
       <span class="hk-step-tag">3</span>
       <div class="hk-step-body">
-        <span class="hk-block-label">Progreso</span>
+        <span class="hk-block-label">
+          Cola de canvas
+          {#if canvasJobs.hasActive}
+            <ArrowsClockwise size={10} weight="bold" class="hk-cangen-spin" />
+          {/if}
+        </span>
 
-        {#if job.status === 'queued'}
-          <div class="hk-job-state">
-            <ArrowsClockwise size={14} weight="bold" class="hk-cangen-spin" />
-            <span>En cola…</span>
-          </div>
-        {:else if job.status === 'running'}
-          <div class="hk-job-state">
-            <ArrowsClockwise size={14} weight="bold" class="hk-cangen-spin" />
-            <span>{job.phase ? PHASE_LABEL[job.phase] : 'Procesando'}…</span>
-          </div>
-          <div class="hk-phase-track" aria-hidden="true">
-            {#each PHASES as p (p)}
-              <span
-                class="hk-phase-dot"
-                class:done={phaseIndex(job.phase) > PHASES.indexOf(p)}
-                class:active={job.phase === p}
-                title={PHASE_LABEL[p]}
-              ></span>
-            {/each}
-          </div>
-          {#if job.phaseDetail}
-            <span class="hk-step-hint" style="padding-left: 0;">
-              <code>{job.phaseDetail}</code>
-            </span>
-          {/if}
-        {:else if job.status === 'done'}
-          <div class="hk-job-state success">
-            <Check size={14} weight="bold" /> Canvas generado
-          </div>
-          {#if jobOutputVideoUrl(job)}
-            {@const vurl = jobOutputVideoUrl(job)}
-            <div class="hk-preview-wrap">
-              <video
-                class="hk-preview-video"
-                src={vurl ?? ''}
-                autoplay
-                loop
-                muted
-                playsinline
-                controls={false}
-              ></video>
-              <div class="hk-preview-overlay">
-                <Play size={14} weight="fill" />
+        <ul class="hk-queue" aria-live="polite">
+          {#each grouped.running as j (j.id)}
+            <li class="hk-qrow running">
+              <div class="hk-qmain">
+                <span class="hk-qtitle">{j.songTitle}</span>
+                <span class="hk-qsub">{j.songArtist} · {jobSummary(j)}</span>
+                <div class="hk-phase-track" aria-hidden="true">
+                  {#each PHASES as p (p)}
+                    <span
+                      class="hk-phase-dot"
+                      class:done={phaseIndex(j.phase) > PHASES.indexOf(p)}
+                      class:active={j.phase === p}
+                      title={PHASE_LABEL[p]}
+                    ></span>
+                  {/each}
+                </div>
+                {#if j.phaseDetail}
+                  <span class="hk-qdetail"><code>{j.phaseDetail}</code></span>
+                {/if}
               </div>
-            </div>
-          {/if}
-          <div class="hk-step-actions">
-            <button type="button" class="hk-btn-ghost" onclick={resetAfterDone}>
-              Generar otro
-            </button>
-            <button type="button" class="hk-btn-soft" onclick={regenerate}>
-              <ArrowsClockwise size={13} weight="bold" /> Regenerar
-            </button>
-          </div>
-        {:else if job.status === 'failed'}
-          <div class="hk-job-state error">
-            <Warning size={14} weight="fill" /> Falló: {job.error ?? 'sin detalle'}
-          </div>
-          {#if mode === 'random'}
-            <p class="hk-step-hint">
-              Si los fragmentos se rechazan en bucle, prueba <strong>modo loop</strong>.
-            </p>
-          {/if}
-          <div class="hk-step-actions">
-            <button type="button" class="hk-btn-ghost" onclick={resetAfterDone}>
-              Reintentar con otros valores
-            </button>
-          </div>
+              <span class="hk-qstate running">
+                <ArrowsClockwise size={12} weight="bold" class="hk-cangen-spin" />
+                {j.phase ? PHASE_LABEL[j.phase] : 'Procesando'}
+              </span>
+            </li>
+          {/each}
+
+          {#each grouped.queued as j, i (j.id)}
+            <li class="hk-qrow">
+              <div class="hk-qmain">
+                <span class="hk-qtitle">{j.songTitle}</span>
+                <span class="hk-qsub">{j.songArtist} · {jobSummary(j)}</span>
+              </div>
+              <span class="hk-qstate queued">
+                <Clock size={12} weight="bold" />
+                En cola · nº {i + 1}
+              </span>
+            </li>
+          {/each}
+
+          {#each grouped.finished as j (j.id)}
+            <li class="hk-qrow finished" class:failed={j.status === 'failed'}>
+              <div class="hk-qmain">
+                <span class="hk-qtitle">{j.songTitle}</span>
+                <span class="hk-qsub">
+                  {#if j.status === 'failed'}
+                    {j.error ?? 'sin detalle'}
+                    {#if j.mode === 'random'} · si los fragmentos se rechazan, prueba el modo loop{/if}
+                  {:else}
+                    {j.songArtist} · {jobSummary(j)}
+                  {/if}
+                </span>
+              </div>
+              {#if j.status === 'done'}
+                <span class="hk-qstate done"><Check size={12} weight="bold" /> Generado</span>
+              {:else if j.status === 'failed'}
+                <span class="hk-qstate failed"><Warning size={12} weight="fill" /> Falló</span>
+              {:else}
+                <span class="hk-qstate">Cancelado</span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+
+        {#if canvasJobs.error}
+          <span class="hk-step-hint warning">
+            <Warning size={11} weight="fill" /> No se pudo actualizar la cola: {canvasJobs.error}
+          </span>
         {/if}
       </div>
     </div>
@@ -960,83 +897,71 @@
   .hk-mode-chip.active strong { color: var(--accent); }
   .hk-mode-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 
-  /* Advanced collapsible */
-  .hk-advanced-toggle {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 0;
-    background: transparent;
-    border: 0;
-    color: var(--text-tertiary);
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
-    transition: color 160ms var(--hk-spring-soft);
-  }
-  .hk-advanced-toggle:hover { color: var(--text-secondary); }
-  .hk-advanced {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 10px;
-    padding: 10px 12px;
-    background: var(--bg-surface);
-    border-radius: 10px;
-  }
-  .hk-field {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .hk-field > span {
-    font-size: 10px;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-  }
-  .hk-field em {
-    font-style: normal;
-    color: var(--text-tertiary);
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0;
-    margin-left: 4px;
-  }
-  .hk-field input {
-    padding: 8px 10px;
-    background: var(--bg-canvas);
-    border: 1px solid color-mix(in srgb, var(--border-subtle) 80%, transparent);
-    border-radius: 8px;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: var(--text-sm);
-    outline: none;
-    appearance: none;
-  }
-  .hk-field input:focus { border-color: var(--accent); }
-
   /* Step actions */
   .hk-step-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-  /* Job progress */
-  .hk-job-state {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+  /* Cola de canvas */
+  .hk-queue {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hk-qrow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--hk-tile-bg);
+    border-radius: 10px;
+    border: 1px solid transparent;
+  }
+  .hk-qrow.running {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--hk-tile-bg));
+  }
+  .hk-qrow.finished { opacity: 0.8; }
+  .hk-qmain { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .hk-qtitle {
     font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hk-qsub {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hk-qrow.failed .hk-qsub { white-space: normal; }
+  .hk-qdetail code {
+    font-family: 'Söhne Mono', var(--font-mono);
+    font-size: 11px;
     color: var(--text-secondary);
   }
-  .hk-job-state.success { color: oklch(0.72 0.18 145); font-weight: 600; }
-  .hk-job-state.error {
-    color: oklch(0.68 0.2 25);
+  .hk-qstate {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
     font-weight: 500;
-    align-items: flex-start;
+    color: var(--text-tertiary);
+    white-space: nowrap;
   }
+  .hk-qstate.running { color: var(--accent); }
+  .hk-qstate.done { color: oklch(0.72 0.18 145); }
+  .hk-qstate.failed { color: oklch(0.68 0.2 25); }
   .hk-phase-track {
     display: flex;
     gap: 4px;
+    margin-top: 4px;
   }
   .hk-phase-dot {
     flex: 1;
@@ -1104,22 +1029,6 @@
     object-fit: cover;
     display: block;
   }
-  .hk-preview-overlay {
-    position: absolute;
-    bottom: 8px;
-    right: 8px;
-    width: 26px;
-    height: 26px;
-    border-radius: 999px;
-    background: rgb(0 0 0 / 0.6);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    color: #fff;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
-  }
-
   /* Modal */
   .hk-modal-backdrop {
     position: fixed;
@@ -1187,26 +1096,6 @@
   .hk-btn-primary:active:not(:disabled) { transform: scale(0.97); }
   .hk-btn-primary:disabled { opacity: 0.42; cursor: not-allowed; }
   .hk-btn-primary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-
-  .hk-btn-soft {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 9px 16px;
-    background: var(--bg-glass-thin);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 0;
-    border-radius: 999px;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 200ms var(--hk-spring-soft);
-  }
-  .hk-btn-soft:hover:not(:disabled) { background: var(--bg-glass); }
-  .hk-btn-soft:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .hk-btn-ghost {
     display: inline-flex;

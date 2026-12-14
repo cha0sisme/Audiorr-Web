@@ -5,9 +5,11 @@
    * de SongRow (sección "Admin Tools" → "Enviar a la cola de Canvas").
    *
    * Diseño deliberado:
-   *   - Modo SIEMPRE `random` (fragmentos aleatorios). El usuario admin
-   *     pidió bypass del switch loop/random: para loop irá manualmente al
-   *     panel de Housekeeping.
+   *   - Vía rápida: pegar URL y enviar con la config predeterminada
+   *     (random, 5 fragmentos × 3 s = 15 s). Modo y ajustes se pueden tocar
+   *     ahí mismo en «Ajustes avanzados» (colapsado por defecto).
+   *   - Tras encolar se avisa a `canvasJobs` para que Housekeeping muestre
+   *     el job con su progreso.
    *   - Sin diálogo de confirmación si ya hay canvas: si el backend
    *     devuelve 409 existing-canvas, mostramos toast informativo y el
    *     usuario decide ir a Housekeeping para reemplazar. No queremos un
@@ -21,6 +23,10 @@
   import { X, YoutubeLogo, LinkSimple, MusicNote } from 'phosphor-svelte';
   import { adminToolsUI } from '$stores/admin-tools-ui.svelte';
   import { toasts } from '$stores/toasts.svelte';
+  import CanvasAdvancedSettings from '$components/shared/CanvasAdvancedSettings.svelte';
+  import { canvasJobs } from '$stores/canvas-jobs.svelte';
+  import { DEFAULT_CANVAS_SETTINGS } from '$utils/canvasFragments';
+  import type { CanvasGenerateMode } from '$types/backend';
   import {
     enqueueCanvasJob,
     isLikelyYoutubeUrl,
@@ -30,6 +36,9 @@
   let url = $state('');
   let inputEl: HTMLInputElement | undefined = $state();
   let submitting = $state(false);
+  let mode = $state<CanvasGenerateMode>('random');
+  let settings = $state({ ...DEFAULT_CANVAS_SETTINGS });
+  let advancedOpen = $state(false);
 
   const target = $derived(adminToolsUI.canvasQueueTarget);
   const urlOk = $derived(url.length === 0 || isLikelyYoutubeUrl(url));
@@ -39,6 +48,9 @@
     if (target) {
       url = '';
       submitting = false;
+      mode = 'random';
+      settings = { ...DEFAULT_CANVAS_SETTINGS };
+      advancedOpen = false;
       void tick().then(() => inputEl?.focus());
     }
   });
@@ -65,11 +77,15 @@
     if (!target || !canSubmit) return;
     submitting = true;
     try {
-      await enqueueCanvasJob({
+      const r = await enqueueCanvasJob({
         songId: target.songId,
         youtubeUrl: url.trim(),
-        mode: 'random'
+        mode,
+        fragments: settings.fragments,
+        fragmentSec: settings.fragmentSec,
+        durationSec: settings.durationSec
       });
+      canvasJobs.notifyEnqueued(r.job);
       toasts.success(
         'Canvas en cola',
         `«${target.songTitle}» — se generará en cuanto sea su turno.`
@@ -90,6 +106,7 @@
             'Ya estaba en cola',
             'Hay un job activo para esta canción.'
           );
+          canvasJobs.notifyEnqueued(err.existingJob);
           adminToolsUI.closeCanvasQueue();
           return;
         }
@@ -136,7 +153,7 @@
       <div class="cqm-head-text">
         <h2 class="cqm-title">Enviar a la cola de Canvas</h2>
         <p class="cqm-sub">
-          Modo fragmentos aleatorios. Se encolará tras los jobs en curso.
+          Pega el enlace y envía: se encola tras los jobs en curso.
         </p>
       </div>
       <button
@@ -176,6 +193,13 @@
       {#if !urlOk}
         <span class="cqm-hint">No reconozco esto como un enlace de YouTube.</span>
       {/if}
+      <CanvasAdvancedSettings
+        bind:mode
+        bind:settings
+        bind:open={advancedOpen}
+        showMode
+        disabled={submitting}
+      />
       <div class="cqm-actions">
         <button
           type="button"
