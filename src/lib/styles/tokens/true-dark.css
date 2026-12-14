@@ -1,0 +1,121 @@
+/* ============================================================================
+   AUDIORR WEB — PROTOTIPO "TRUE DARK" (rama prototype/true-dark)
+   ----------------------------------------------------------------------------
+   Sustituye la escala gris dark con tinte azul (hue 249) por neutros reales.
+   Solo toca primitivos: los semánticos y los componentes no cambian.
+
+   Comparar con el dark antiguo: añadir `legacy-dark` a <html>.
+   ============================================================================ */
+
+:root.dark:not(.legacy-dark),
+.dark-theme:not(.legacy-dark) {
+  --color-background: #050505;
+
+  /* Escala neutra, croma 0. Pasos de luminancia cortos abajo (1-5) para que
+     canvas → surface → elevated se lean sin bordes; salto grande en 8-11
+     para que el texto secundario mantenga contraste AA sobre negro. */
+  --gray-1: #050505;
+  --gray-2: #0e0e0f;
+  --gray-3: #161617;
+  --gray-4: #1d1d1f;
+  --gray-5: #242426;
+  --gray-6: #2c2c2f;
+  --gray-7: #38383c;
+  --gray-8: #4d4d52;
+  --gray-9: #6b6b71;
+  --gray-10: #8a8a90; /* antes #7c7c82 = 4.36:1 sobre gray-3, bajo AA; ahora ≥4.5 hasta gray-4 */
+  --gray-11: #aeaeb4;
+  --gray-12: #f2f2f4;
+
+  /* Alphas blancos puros (antes eran azules → todo glass/borde salía azulado). */
+  --gray-a1: #ffffff03;
+  --gray-a2: #ffffff08;
+  --gray-a3: #ffffff0f;
+  --gray-a4: #ffffff17;
+  --gray-a5: #ffffff1f;
+  --gray-a6: #ffffff29;
+  --gray-a7: #ffffff36;
+  --gray-a8: #ffffff4d;
+  --gray-a9: #ffffff69;
+  --gray-a10: #ffffff78;
+  --gray-a11: #ffffffad;
+  --gray-a12: #fffffff0;
+
+  --gray-indicator: #6b6b71;
+  --gray-track: #6b6b71;
+
+  /* Fondos tenues del acento: menos navy, más "azul sobre negro". */
+  --blue-1: #060b10;
+  --blue-2: #0a1520;
+
+  /* Sombras: sobre negro casi no se ven, el peso lo da el highlight superior. */
+  --shadow-highlight: rgb(255 255 255 / 0.09);
+  --shadow-highlight-strong: rgb(255 255 255 / 0.14);
+
+  /* --- Ajustes semánticos SOLO true-dark ----------------------
+     Viven aquí y no en semantic.css para que el A/B con .legacy-dark siga
+     siendo un toggle. Ganan a semantic.css por especificidad (0,3,0 > 0,1,0).
+     Principio: sobre negro la elevación se lee por LUMINANCIA, no por sombra;
+     lo que flota debe ser más claro que lo que tapa (iOS: system → secondary
+     → tertiary = #000 → #1c1c1e → #2c2c2e). */
+
+  /* Mini player / chrome flotante: con gray-2 al 82% sobre #050505 el cristal
+     se leía como un agujero. gray-4 (~ secondarySystemBackground de iOS). */
+  --bg-glass-solid: color-mix(in srgb, var(--gray-4) 80%, transparent);
+
+  /* Hover visible: antes hover == elevated (gray-3) y las tarjetas de la
+     sidebar / "Ver todo" no cambiaban de fondo al pasar por encima. */
+  --bg-surface-hover: var(--gray-4);
+  --bg-surface-active: var(--gray-5);
+  --bg-surface-selected: var(--gray-5);
+
+  /* Shell con paneles inset (iPadOS 26 floating sidebar / Spotify desktop):
+     el main se funde con el canvas y los laterales flotan con radio. */
+  --shell-panel-inset: var(--space-2);
+  --shell-panel-radius: var(--radius-lg);
+  --shell-panel-divider: none;
+  --shell-panel-shadow:
+    inset 0 1px 0 var(--shadow-highlight),
+    inset 0 0 0 1px var(--border-subtle);
+  --canvas-panel-bg: var(--gray-2);
+  --canvas-panel-shadow: var(--shell-panel-shadow);
+
+  /* Sobre negro la sombra no se ve: el hairline define el tile. */
+  --see-all-card-shadow: inset 0 0 0 1px var(--border-subtle);
+  --see-all-card-shadow-hover: inset 0 0 0 1px var(--border-default);
+}
+
+/* La capa P3 de primitives.css redefine los grises en oklch con hue 249:
+   hay que pisarla con la misma especificidad dentro del mismo @media. */
+@supports (color: color(display-p3 1 1 1)) {
+  @media (color-gamut: p3) {
+    :root.dark:not(.legacy-dark),
+    .dark-theme:not(.legacy-dark) {
+      --gray-1: oklch(11.5% 0 0); /* = #050505; 13.5% salía ~#080808, P3 y sRGB no cuadraban */
+      --gray-2: oklch(16.6% 0.0008 286);
+      --gray-3: oklch(19.6% 0.001 286);
+      --gray-4: oklch(22.2% 0.0016 286);
+      --gray-5: oklch(24.8% 0.0018 286);
+      --gray-6: oklch(27.7% 0.0028 286);
+      --gray-7: oklch(32% 0.0036 286);
+      --gray-8: oklch(40.2% 0.0055 286);
+      --gray-9: oklch(51.7% 0.0074 286);
+      --gray-10: oklch(63.3% 0 0);
+      --gray-11: oklch(75.3% 0.0068 286);
+      --gray-12: oklch(96% 0.0018 286);
+
+      --gray-a1: color(display-p3 1 1 1 / 0.012);
+      --gray-a2: color(display-p3 1 1 1 / 0.031);
+      --gray-a3: color(display-p3 1 1 1 / 0.059);
+      --gray-a4: color(display-p3 1 1 1 / 0.09);
+      --gray-a5: color(display-p3 1 1 1 / 0.122);
+      --gray-a6: color(display-p3 1 1 1 / 0.161);
+      --gray-a7: color(display-p3 1 1 1 / 0.212);
+      --gray-a8: color(display-p3 1 1 1 / 0.302);
+      --gray-a9: color(display-p3 1 1 1 / 0.412);
+      --gray-a10: color(display-p3 1 1 1 / 0.47);
+      --gray-a11: color(display-p3 1 1 1 / 0.678);
+      --gray-a12: color(display-p3 1 1 1 / 0.941);
+    }
+  }
+}

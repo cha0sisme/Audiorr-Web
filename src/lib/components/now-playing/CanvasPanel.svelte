@@ -1168,15 +1168,18 @@
      El video usa mask-image que desvanece sus 80px finales, exponiendo
      este bg de forma uniforme en toda la franja del fade. */
   .canvas-panel {
-    --cp-base-bg: rgb(8, 10, 14);
+    --cp-base-bg: var(--canvas-panel-bg);
     grid-area: canvas;
     position: relative;
-    width: 100%;
-    height: 100%;
+    width: auto;
+    height: auto;
+    margin: var(--shell-panel-inset);
+    margin-left: 0;
+    border-radius: var(--shell-panel-radius);
     min-width: 0;
     overflow: hidden;
     background: var(--cp-base-bg);
-    box-shadow: -8px 0 32px var(--shadow-color-lg);
+    box-shadow: var(--canvas-panel-shadow);
     isolation: isolate;
     -webkit-tap-highlight-color: transparent;
   }

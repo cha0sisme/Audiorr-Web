@@ -19,6 +19,7 @@
    en /static/fonts/ y descomentar @font-face en este archivo. */
 
 @import './tokens/primitives.css';
+@import './tokens/true-dark.css';
 @import './tokens/semantic.css';
 @import './reset.css';
 

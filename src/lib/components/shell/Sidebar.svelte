@@ -272,29 +272,14 @@
     </div>
   {/if}
 
-  <nav class="nav" aria-label="Navegación principal">
-    {#each mainNav as item}
-      <a
-        href={item.href}
-        class="nav-item"
-        class:active={isActive(item)}
-        data-sveltekit-preload-data="hover"
-        use:tooltip={collapsed ? item.label : ''}
-      >
-        <item.Icon size={20} weight={isActive(item) ? 'fill' : 'regular'} />
-        {#if !collapsed}<span>{item.label}</span>{/if}
-      </a>
-    {/each}
-  </nav>
-
-  <div class="section">
-    {#if !collapsed}<p class="section-label">Biblioteca</p>{/if}
-    <nav class="nav" aria-label="Biblioteca">
-      {#each libraryNav as item}
+  <div class="sidebar-scroll">
+    <nav class="nav" aria-label="Navegación principal">
+      {#each mainNav as item}
         <a
           href={item.href}
           class="nav-item"
           class:active={isActive(item)}
+          aria-current={isActive(item) ? 'page' : undefined}
           data-sveltekit-preload-data="hover"
           use:tooltip={collapsed ? item.label : ''}
         >
@@ -303,63 +288,83 @@
         </a>
       {/each}
     </nav>
-  </div>
 
-  {#snippet pinnedItem(p: (typeof pinnedPlaylists)[number])}
-    <a
-      class="pinned-item"
-      href={`/playlist/${p.id}`}
-      class:active={page.url.pathname === `/playlist/${p.id}`}
-      data-sveltekit-preload-data="hover"
-      aria-label={collapsed ? p.name : undefined}
-      use:tooltip={p.name}
-    >
-      <span class="pinned-cover">
-        <CoverImage src={getPlaylistCoverUrl(p.id)} alt="">
-          {#snippet fallback()}
-            <ListPlus size="60%" weight="regular" />
-          {/snippet}
-        </CoverImage>
-      </span>
-      {#if !collapsed}<span class="pinned-name">{p.name}</span>{/if}
-    </a>
-  {/snippet}
-
-  {#if pinnedPlaylists.length > 0}
-    <div class="section pinned-section">
-      {#if !collapsed}<p class="section-label">Ancladas</p>{/if}
-      <nav class="pinned-list" aria-label="Playlists ancladas">
-        {#each pinnedFirst as p (p.id)}{@render pinnedItem(p)}{/each}
+    <div class="section">
+      {#if !collapsed}<p class="section-label">Biblioteca</p>{/if}
+      <nav class="nav" aria-label="Biblioteca">
+        {#each libraryNav as item}
+          <a
+            href={item.href}
+            class="nav-item"
+            class:active={isActive(item)}
+            aria-current={isActive(item) ? 'page' : undefined}
+            data-sveltekit-preload-data="hover"
+            use:tooltip={collapsed ? item.label : ''}
+          >
+            <item.Icon size={20} weight={isActive(item) ? 'fill' : 'regular'} />
+            {#if !collapsed}<span>{item.label}</span>{/if}
+          </a>
+        {/each}
       </nav>
-      {#if pinnedOverflow > 0}
-        <div class="pinned-extra" class:open={pinnedExpanded}>
-          <div class="pinned-extra-inner">
-            <nav class="pinned-list" aria-label="Más playlists ancladas">
-              {#each pinnedRest as p (p.id)}{@render pinnedItem(p)}{/each}
-            </nav>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="pinned-toggle"
-          class:collapsed
-          onclick={() => sidebarUI.togglePinned()}
-          aria-expanded={pinnedExpanded}
-          use:tooltip={collapsed ? (pinnedExpanded ? 'Mostrar menos' : `Ver ${pinnedOverflow} más`) : ''}
-        >
-          {#if collapsed}
-            {#if pinnedExpanded}
-              <CaretUp size={14} weight="bold" />
-            {:else}
-              <span class="more-count">+{pinnedOverflow}</span>
-            {/if}
-          {:else}
-            <span>{pinnedExpanded ? 'Mostrar menos' : `+${pinnedOverflow} más`}</span>
-          {/if}
-        </button>
-      {/if}
     </div>
-  {/if}
+
+    {#snippet pinnedItem(p: (typeof pinnedPlaylists)[number])}
+      <a
+        class="pinned-item"
+        href={`/playlist/${p.id}`}
+        class:active={page.url.pathname === `/playlist/${p.id}`}
+        aria-current={page.url.pathname === `/playlist/${p.id}` ? 'page' : undefined}
+        data-sveltekit-preload-data="hover"
+        aria-label={collapsed ? p.name : undefined}
+        use:tooltip={p.name}
+      >
+        <span class="pinned-cover">
+          <CoverImage src={getPlaylistCoverUrl(p.id)} alt="">
+            {#snippet fallback()}
+              <ListPlus size="60%" weight="regular" />
+            {/snippet}
+          </CoverImage>
+        </span>
+        {#if !collapsed}<span class="pinned-name">{p.name}</span>{/if}
+      </a>
+    {/snippet}
+
+    {#if pinnedPlaylists.length > 0}
+      <div class="section pinned-section">
+        {#if !collapsed}<p class="section-label">Ancladas</p>{/if}
+        <nav class="pinned-list" aria-label="Playlists ancladas">
+          {#each pinnedFirst as p (p.id)}{@render pinnedItem(p)}{/each}
+        </nav>
+        {#if pinnedOverflow > 0}
+          <div class="pinned-extra" class:open={pinnedExpanded}>
+            <div class="pinned-extra-inner">
+              <nav class="pinned-list" aria-label="Más playlists ancladas">
+                {#each pinnedRest as p (p.id)}{@render pinnedItem(p)}{/each}
+              </nav>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="pinned-toggle"
+            class:collapsed
+            onclick={() => sidebarUI.togglePinned()}
+            aria-expanded={pinnedExpanded}
+            use:tooltip={collapsed ? (pinnedExpanded ? 'Mostrar menos' : `Ver ${pinnedOverflow} más`) : ''}
+          >
+            {#if collapsed}
+              {#if pinnedExpanded}
+                <CaretUp size={14} weight="bold" />
+              {:else}
+                <span class="more-count">+{pinnedOverflow}</span>
+              {/if}
+            {:else}
+              <span>{pinnedExpanded ? 'Mostrar menos' : `+${pinnedOverflow} más`}</span>
+            {/if}
+          </button>
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   <div class="sidebar-bottom">
     <!-- "Reproduciendo desde {origen}" — ventaja web: persistente, siempre a la
@@ -384,13 +389,51 @@
     gap: var(--space-5);
     padding: var(--space-5) var(--space-3) var(--space-4);
     background: var(--bg-surface);
-    border-right: 1px solid var(--separator-subtle);
+    border-right: var(--shell-panel-divider);
+    /* Inset/radio solo en true-dark (tokens a 0 en el resto de temas). */
+    margin: var(--shell-panel-inset);
+    margin-right: 0;
+    border-radius: var(--shell-panel-radius);
+    box-shadow: var(--shell-panel-shadow);
     /* Altura la maneja el grid del shell (spans both rows). */
     min-height: 0;
+    /* Último recurso: si ni cabecera + zona central mínima + pie caben (ventana
+       muy baja), hace scroll la sidebar entera. Nunca se solapan elementos. */
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
     transition: padding var(--duration-normal) var(--ease-ios-default);
+  }
+  /* Ningún bloque fijo se encoge: con min-height:0 + flex-shrink las
+     secciones se comprimían por debajo de su contenido y se montaban unas
+     sobre otras al bajar la altura de la ventana. */
+  .sidebar > :global(*) {
+    flex-shrink: 0;
+  }
+  /* Zona central (nav + biblioteca + ancladas): la única que cede altura.
+     Hace scroll propio y deja cabecera y pie siempre visibles. El min-height
+     garantiza que siga siendo usable antes de caer al scroll global. */
+  .sidebar > .sidebar-scroll {
+    flex: 1 1 auto;
+    min-height: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    /* Margen negativo + padding para que el focus ring / hover de los items
+       no se recorte contra el borde del contenedor con overflow. */
+    margin: 0 calc(var(--space-1) * -1);
+    padding: 2px var(--space-1);
+  }
+  /* Dentro del scroller tampoco se encoge nada (mismo motivo que arriba). */
+  .sidebar-scroll > :global(*) {
+    flex-shrink: 0;
+  }
+  .sidebar-scroll::-webkit-scrollbar {
+    display: none;
   }
   /* Modo colapsado: padding horizontal mínimo para que los iconos queden
      centrados en el rail estrecho. */
@@ -465,10 +508,6 @@
   }
   .search-collapsed:hover {
     background: var(--row-hover);
-    color: var(--text-primary);
-  }
-  .search-collapsed.active {
-    background: var(--row-active);
     color: var(--text-primary);
   }
   .search-collapsed:focus-visible {
@@ -644,7 +683,7 @@
     color: var(--text-primary);
   }
   .pinned-item.active {
-    background: var(--row-active);
+    background: var(--nav-active-bg);
     color: var(--text-primary);
   }
   .pinned-item:focus-visible {
@@ -774,22 +813,24 @@
     color: var(--text-primary);
   }
 
-  /* Active: barra vertical accent a la izquierda + bg sutil + color primary.
-     La barra usa ::before para no afectar el layout interno. */
-  .nav-item.active {
-    color: var(--text-primary);
-    background: var(--row-active);
+  /* Active (2026): píldora neutra rellena, sin borde ni barra lateral (en
+     colapsado la barra quedaba pegada al borde del rail y competía con el
+     panel inset). Icono en peso fill (ya lo hace el markup). */
+  .nav-item.active,
+  .search-collapsed.active {
+    color: var(--nav-active-fg);
+    background: var(--nav-active-bg);
   }
-  .nav-item.active::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 3px;
-    height: 18px;
-    background: var(--accent);
-    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  .nav-item.active:hover,
+  .search-collapsed.active:hover {
+    background: var(--nav-active-bg-hover);
+  }
+  .nav-item.active :global(svg),
+  .search-collapsed.active :global(svg) {
+    color: var(--nav-active-icon);
+  }
+  .nav-item.active span {
+    font-weight: 600;
   }
 
   .nav-item:focus-visible {
@@ -803,6 +844,7 @@
      no hay nadie escuchando, LiveListeners no pinta nada y el gap colapsa. */
   .sidebar-bottom {
     margin-top: auto;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);

@@ -37,7 +37,7 @@
     outline: none;
   }
   .card:focus-visible .cover {
-    box-shadow: var(--shadow-sm), var(--focus-ring);
+    box-shadow: var(--see-all-card-shadow), var(--focus-ring);
   }
 
   .cover {
@@ -47,7 +47,7 @@
     color: var(--text-secondary);
     border-radius: var(--radius-md);
     margin-bottom: var(--space-3);
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--see-all-card-shadow);
 
     display: grid;
     place-content: center;
@@ -62,7 +62,7 @@
   .card:hover .cover {
     background: var(--bg-surface-active);
     color: var(--text-primary);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--see-all-card-shadow-hover);
   }
 
   .wide .cover {

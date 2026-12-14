@@ -609,6 +609,29 @@
   --row-active: var(--gray-a4);
   --row-playing: var(--blue-a4);
 
+  /* Shell: paneles laterales (sidebar, canvas). Por defecto pegados al
+     borde con divisor; true-dark los convierte en paneles inset flotantes
+     (sobre negro un border-right no separa, la luminancia sí). */
+  --shell-panel-inset: 0px;
+  --shell-panel-radius: 0px;
+  --shell-panel-divider: 1px solid var(--separator-subtle);
+  --shell-panel-shadow: none;
+  --canvas-panel-bg: rgb(8, 10, 14);
+  --canvas-panel-shadow: -8px 0 32px var(--shadow-color-lg);
+
+  /* Nav activo de la sidebar: píldora neutra un escalón más clara que la
+     propia sidebar (misma familia de gris, sin tinte de acento ni borde),
+     texto e icono a primary: coherente con el color de la barra, sin
+     competir con el acento. */
+  --nav-active-bg: var(--gray-a5);
+  --nav-active-bg-hover: var(--gray-a6);
+  --nav-active-fg: var(--text-primary);
+  --nav-active-icon: var(--text-primary);
+
+  /* Tiles "Ver todo": sombra en light/legacy, hairline en true-dark. */
+  --see-all-card-shadow: var(--shadow-sm);
+  --see-all-card-shadow-hover: var(--shadow-md);
+
 
   /* ==========================================================================
      INTERACTION STATES
