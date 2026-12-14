@@ -26,7 +26,7 @@
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import { createQuery } from '@tanstack/svelte-query';
-  import { House, FilmReel, Layout, Waveform, Users, ArrowsClockwise } from 'phosphor-svelte';
+  import { House, ChartBar, FilmReel, Layout, Waveform, Users, ArrowsClockwise } from 'phosphor-svelte';
   import { credentials } from '$stores/credentials.svelte';
   import * as nav from '$services/NavidromeService';
 
@@ -63,6 +63,7 @@
   };
   const SECTIONS: Section[] = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/housekeeping/dashboard',   Icon: House,     match: ['dashboard'] },
+    { id: 'biblioteca',  label: 'Biblioteca',  href: '/housekeeping/biblioteca',  Icon: ChartBar,  match: ['biblioteca'] },
     { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork'] },
     { id: 'contenido',   label: 'Contenido',   href: '/housekeeping/contenido',   Icon: FilmReel,  match: ['contenido'] },
     { id: 'personas',    label: 'Personas',    href: '/housekeeping/usuarios',    Icon: Users,     match: ['usuarios'] },
