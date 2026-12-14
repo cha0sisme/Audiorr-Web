@@ -1044,3 +1044,40 @@ export const CrateDiggerSuggestionsResponseSchema = z.object({
   nextCursor: z.string().nullable()
 });
 export type CrateDiggerSuggestionsResponse = z.infer<typeof CrateDiggerSuggestionsResponseSchema>;
+
+/**
+ * Endpoints de género del backend Audiorr.
+ * `GET /api/genres/:genre/playlists` — playlists visibles para la cuenta del
+ * Bearer cuyo contenido es mayoritariamente del género (umbral y orden los
+ * decide el backend). `coverVersion` = contentHash de la cover cacheada (null
+ * si aún no existe → pedir la URL sin `?v`).
+ */
+export const GenrePlaylistSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  owner: z.string().nullable().optional(),
+  songCount: z.number(),
+  matchCount: z.number(),
+  matchRatio: z.number(),
+  kind: z.string(),
+  coverVersion: z.string().nullable().optional()
+});
+export type GenrePlaylist = z.infer<typeof GenrePlaylistSchema>;
+export const GenrePlaylistsResponseSchema = z.object({
+  genre: z.string(),
+  playlists: z.array(GenrePlaylistSchema)
+});
+
+/** `GET /api/genres/:genre/top-artists` — top GLOBAL del servidor (scrobbles
+    de todos los usuarios), atribuido al artistId principal de la pista. */
+export const GenreTopArtistSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  playCount: z.number(),
+  listeners: z.number().optional()
+});
+export type GenreTopArtist = z.infer<typeof GenreTopArtistSchema>;
+export const GenreTopArtistsResponseSchema = z.object({
+  genre: z.string(),
+  artists: z.array(GenreTopArtistSchema)
+});

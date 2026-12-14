@@ -1,36 +1,38 @@
 <script lang="ts">
   /**
-   * Vista de género — todos los álbumes etiquetados con un género concreto.
-   * Entrada típica: link del meta-line en AlbumDetail ("Pop", "Hip-Hop"...).
+   * Portada de un género (/genre/<g>): tres filas con «Ver todo».
+   *   1. Álbumes del género (Navidrome `byGenre`, nombre exacto).
+   *   2. Playlists relacionadas (backend, por contenido; visibles para el
+   *      cuenta del Bearer).
+   *   3. Artistas más escuchados del género (backend, scrobbles globales).
    *
-   * Header muestra counts agregados (X álbumes · Y canciones) y un selector
-   * de orden (Año descendente por defecto / Nombre alfabético). Subsonic
-   * `getAlbumList2?type=byGenre` no expone parámetros de orden, así que el
-   * sort lo hacemos cliente (datasets <= 100 álbumes — trivial).
+   * Vista propia de la web (iOS no la tiene). Las filas 2 y 3 son
+   * opcionales: si el backend no tiene los endpoints (404), la lista viene
+   * vacía o la llamada falla, la fila no se pinta.
+   *
+   * Ojo: Navidrome filtra por nombre de género exacto y el backend tokeniza
+   * («Hip Hop» == «Hip-Hop»), así que filas 1 y 2/3 pueden no coincidir al
+   * 100 % en bibliotecas con etiquetas inconsistentes. Es esperado.
    */
   import PageTitle from '$components/shared/PageTitle.svelte';
   import { page } from '$app/state';
   import { createQuery } from '@tanstack/svelte-query';
   import SeeAllGrid from '$components/shared/SeeAllGrid.svelte';
-  import VirtualGrid from '$components/shared/VirtualGrid.svelte';
+  import HorizontalScrollSection from '$components/shared/HorizontalScrollSection.svelte';
   import AlbumCard from '$components/shared/AlbumCard.svelte';
+  import PlaylistCard from '$components/shared/PlaylistCard.svelte';
+  import RecentArtistCard from '$components/home/RecentArtistCard.svelte';
   import * as nav from '$services/NavidromeService';
+  import { getGenrePlaylists, getGenreTopArtists, genrePlaylistCoverUrl } from '$services/genres';
   import { albumToCardProps } from '$utils/navidrome-mappers';
   import { credentials } from '$stores/credentials.svelte';
   import type { NavidromeAlbum } from '$types/navidrome';
 
-  type SortBy = 'year' | 'name';
-
   const genre = $derived(decodeURIComponent(page.params.name ?? ''));
+  const base = $derived(`/genre/${encodeURIComponent(genre)}`);
 
-  /** Default 'year' descendente — más recientes primero (paridad Apple
-      Music: las vistas de género abren con los nuevos arriba). */
-  let sortBy = $state<SortBy>('year');
-
-  // Cap 500: géneros populares (Pop, Rock, Hip-Hop) pueden tener cientos
-  // de álbumes en bibliotecas serias. Subsonic getAlbumList2 acepta hasta
-  // 500 por request. La virtualización (VirtualGrid) mantiene el DOM
-  // acotado al viewport, así que 500 items no penalizan RAM.
+  // Misma queryKey y tamaño que /genre/<g>/albums → al entrar en «Ver todo»
+  // los álbumes ya están en caché.
   const albumsQ = createQuery(() => ({
     queryKey: ['albumsByGenre', genre],
     queryFn: () => nav.getAlbumsByGenre(genre, 500),
@@ -38,113 +40,101 @@
     staleTime: 5 * 60 * 1000
   }));
 
-  const albums = $derived<NavidromeAlbum[]>(albumsQ.data ?? []);
+  // Mismas keys que las vistas «Ver todo» (limit 50) para compartir caché.
+  const playlistsQ = createQuery(() => ({
+    queryKey: ['genrePlaylists', genre, credentials.current?.username ?? ''],
+    queryFn: () => getGenrePlaylists(genre, 50),
+    enabled: credentials.isConfigured && genre.length > 0,
+    staleTime: 10 * 60 * 1000,
+    retry: false
+  }));
 
-  const sortedAlbums = $derived.by<NavidromeAlbum[]>(() => {
-    if (sortBy === 'year') {
-      // Año desc; sin año al final (Subsonic devuelve undefined cuando el
-      // tag no está). `localeCompare` como tie-breaker para estabilidad
-      // entre álbumes del mismo año.
-      return [...albums].sort((a, b) => {
-        const ya = a.year ?? -Infinity;
-        const yb = b.year ?? -Infinity;
-        if (ya !== yb) return yb - ya;
-        return a.name.localeCompare(b.name, 'es');
-      });
-    }
-    return [...albums].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  });
+  const artistsQ = createQuery(() => ({
+    queryKey: ['genreTopArtists', genre],
+    queryFn: () => getGenreTopArtists(genre, 50),
+    enabled: credentials.isConfigured && genre.length > 0,
+    staleTime: 10 * 60 * 1000,
+    retry: false
+  }));
 
-  const albumCount = $derived(albums.length);
-  const songCount = $derived(
-    albums.reduce((sum, a) => sum + (a.songCount ?? 0), 0)
+  /** Más recientes primero (paridad con la vista de álbumes, orden por año). */
+  const albums = $derived.by<NavidromeAlbum[]>(() =>
+    [...(albumsQ.data ?? [])].sort((a, b) => {
+      const ya = a.year ?? -Infinity;
+      const yb = b.year ?? -Infinity;
+      if (ya !== yb) return yb - ya;
+      return a.name.localeCompare(b.name, 'es');
+    })
   );
+  const playlists = $derived(playlistsQ.data ?? []);
+  const artists = $derived(artistsQ.data ?? []);
 
   const subtitle = $derived.by(() => {
-    if (albumCount === 0) return undefined;
-    const albumsLabel = `${albumCount} ${albumCount === 1 ? 'álbum' : 'álbumes'}`;
-    if (songCount === 0) return albumsLabel;
-    const songsLabel = `${songCount} ${songCount === 1 ? 'canción' : 'canciones'}`;
-    return `${albumsLabel} · ${songsLabel}`;
+    const n = albums.length;
+    if (n === 0) return undefined;
+    const songs = albums.reduce((sum, a) => sum + (a.songCount ?? 0), 0);
+    const albumsLabel = `${n} ${n === 1 ? 'álbum' : 'álbumes'}`;
+    if (songs === 0) return albumsLabel;
+    return `${albumsLabel} · ${songs} ${songs === 1 ? 'canción' : 'canciones'}`;
   });
 </script>
 
 <PageTitle segments={[genre]} />
 
-{#snippet sortAction()}
-  <label class="sort">
-    <span class="sort-label">Ordenar</span>
-    <select bind:value={sortBy} class="sort-select" aria-label="Ordenar álbumes">
-      <option value="year">Fecha de lanzamiento</option>
-      <option value="name">Nombre</option>
-    </select>
-  </label>
-{/snippet}
+<SeeAllGrid title={genre} {subtitle} kind="album" wrapper="plain">
+  <!-- HorizontalScrollSection recorta a lo que cabe en una fila y pinta la
+       tarjeta «Ver todo» (+N) cuando sobran elementos. -->
+  <div class="rows">
+    {#if albums.length > 0}
+      <HorizontalScrollSection
+        title="Álbumes"
+        items={albums}
+        seeAllHref={`${base}/albums`}
+      >
+        {#snippet item(a)}
+          {@const props = albumToCardProps(a)}
+          <AlbumCard {...props} subtitleMode="year" />
+        {/snippet}
+      </HorizontalScrollSection>
+    {/if}
 
-<SeeAllGrid
-  title={genre}
-  {subtitle}
-  kind="album"
-  wrapper="plain"
-  headerAction={albums.length > 0 ? sortAction : undefined}
->
-  {#if sortedAlbums.length > 0}
-    <VirtualGrid
-      items={sortedAlbums}
-      minItemWidth={180}
-      estimateRowHeight={285}
-      getKey={(a) => a.id}
-    >
-      {#snippet item(a)}
-        {@const props = albumToCardProps(a)}
-        <AlbumCard {...props} subtitleMode={sortBy === 'year' ? 'year' : 'artist'} />
-      {/snippet}
-    </VirtualGrid>
-  {/if}
+    {#if playlists.length > 0}
+      <HorizontalScrollSection
+        title="Playlists"
+        items={playlists}
+        seeAllHref={`${base}/playlists`}
+      >
+        {#snippet item(p)}
+          <PlaylistCard
+            id={p.id}
+            name={p.name}
+            songCount={p.songCount}
+            owner={p.owner ?? undefined}
+            coverUrl={genrePlaylistCoverUrl(p)}
+            href={`/playlist/${p.id}`}
+          />
+        {/snippet}
+      </HorizontalScrollSection>
+    {/if}
+
+    {#if artists.length > 0}
+      <HorizontalScrollSection
+        title="Artistas más escuchados"
+        items={artists}
+        seeAllHref={`${base}/artists`}
+        seeAllShape="round"
+      >
+        {#snippet item(a)}
+          <RecentArtistCard id={a.id} name={a.name} />
+        {/snippet}
+      </HorizontalScrollSection>
+    {/if}
+  </div>
 </SeeAllGrid>
 
 <style>
-  .sort {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-  }
-  .sort-label {
-    font-weight: 500;
-  }
-  /* Select nativo estilizado — accesible y consistente con otros controles
-     pequeños. Conserva el comportamiento nativo del browser (mejor UX en
-     mobile que un dropdown custom). */
-  .sort-select {
-    appearance: none;
-    -webkit-appearance: none;
-    padding: var(--space-2) var(--space-7) var(--space-2) var(--space-3);
-    background-color: var(--bg-surface-elevated);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
-    /* Chevron SVG inline — currentColor desactualizado, usar fill directo del
-       text-secondary token convertido en string en runtime no es trivial.
-       Aquí un chevron neutro funciona bien sobre los dos temas. */
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
-    background-repeat: no-repeat;
-    background-position: right var(--space-3) center;
-    transition:
-      background-color var(--duration-fast) var(--ease-ios-default),
-      border-color var(--duration-fast) var(--ease-ios-default);
-  }
-  .sort-select:hover {
-    background-color: var(--bg-surface-hover);
-    border-color: var(--border-strong);
-  }
-  .sort-select:focus-visible {
-    outline: none;
-    border-color: var(--border-strong);
-    box-shadow: var(--focus-ring);
+  .rows {
+    display: grid;
+    gap: var(--space-8);
   }
 </style>
