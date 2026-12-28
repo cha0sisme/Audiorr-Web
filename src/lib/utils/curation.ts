@@ -1,0 +1,197 @@
+/**
+ * Lógica pura de Curaduría › Música: textos derivados, enlaces a tiendas y
+ * contabilidad de la lista de Selección. Sin red ni estado.
+ */
+import type {
+  ApprovalResult,
+  SelectionPage,
+  SelectionAlbum,
+  SelectionTab,
+  SelectionTrack,
+  TrendItem,
+  TrendLabel,
+  TrendSource,
+  TrendStatus,
+  UndoResponse
+} from '$types/curation';
+
+export const TREND_LABELS: Record<TrendLabel, string> = {
+  rising: 'En ascenso',
+  arrived_home: 'Llega a España',
+  new_entry: 'Nueva entrada',
+  recent: 'Reciente',
+  editor_pick: 'Selección editorial',
+  watching: 'En observación'
+};
+
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Mensaje de una carga fallida, según lo que ha pasado de verdad. */
+export function loadError(err: unknown, fallback: string): string {
+  const e = (err ?? {}) as { notDeployed?: boolean; status?: number };
+  if (e.notDeployed) return 'El backend desplegado todavía no incluye esta sección.';
+  if (e.status === 503) return 'Navidrome no responde. No se puede leer la biblioteca ahora mismo.';
+  return fallback;
+}
+
+// ── Tiendas sin DRM ────────────────────────────────────────────────────────
+
+/** Búsqueda, no enlace directo: no hay forma de saber si la tienda la tiene. */
+export function storeLinks(title: string, artist: string): { name: string; url: string }[] {
+  // «(feat. X)» estropea la búsqueda: las tiendas lo escriben cada una a su modo.
+  const clean = title.replace(/\s*[([](?:feat|ft|con|with)\b[^)\]]*[)\]]/gi, '').trim() || title;
+  const q = encodeURIComponent(`${artist} ${clean}`);
+  return [
+    { name: 'Bandcamp', url: `https://bandcamp.com/search?q=${q}&item_type=t` },
+    { name: 'Qobuz', url: `https://www.qobuz.com/es-es/search/tracks/${q}` }
+  ];
+}
+
+// ── Tendencias ─────────────────────────────────────────────────────────────
+
+/** Mejor puesto y, si se conoce el anterior, cuánto ha subido (+) o bajado (−). */
+export function bestPosition(item: Pick<TrendItem, 'positions'>) {
+  const best = [...item.positions].sort((a, b) => a.position - b.position)[0];
+  if (!best) return null;
+  return { ...best, delta: best.previous === null ? null : best.previous - best.position };
+}
+
+export function warmupDaysLeft(s: Pick<TrendStatus, 'daysCaptured' | 'daysNeeded'>): number {
+  return Math.max(0, s.daysNeeded - s.daysCaptured);
+}
+
+/** Fuentes que merecen aviso. Un día suelto de fallo no lo merece: el bot
+    reintenta solo. Las abandonadas van aparte porque no se arreglan solas. */
+export function troubledSources(sources: readonly TrendSource[]) {
+  const bad = sources.filter((s) => s.failingDays >= 2);
+  return {
+    stale: bad.filter((s) => s.status === 'stale'),
+    failing: bad.filter((s) => s.status !== 'stale')
+  };
+}
+
+/** Por qué el bot no ha arrancado (409 de `/run`). */
+export function botRunRefusal(reason: string | null, windowStart?: string): string {
+  switch (reason) {
+    case 'outside_window':
+      return windowStart ? `Empezará sola a partir de las ${windowStart}.` : 'Empezará sola en su horario.';
+    case 'already_running':
+      return 'Ya hay una captura en marcha.';
+    case 'already_captured_today':
+      return 'La captura de hoy ya está hecha.';
+    case 'kill_all':
+      return 'Todos los bots están en pausa. Reanúdalos en el backend.';
+    case 'disabled':
+      return 'La captura diaria está apagada.';
+    default:
+      return 'El backend no ha podido lanzar la captura.';
+  }
+}
+
+// ── Selección ──────────────────────────────────────────────────────────────
+
+export type SelectionData = { pages: SelectionPage[]; pageParams: unknown[] };
+
+export function selectionAlbums(data: SelectionData | undefined) {
+  // Si entran discos nuevos entre dos páginas, el desplazamiento repite alguno.
+  const seen = new Set<string>();
+  return (data?.pages ?? [])
+    .flatMap((p) => p.items)
+    .filter((a) => (seen.has(a.albumId) ? false : (seen.add(a.albumId), true)));
+}
+
+/**
+ * Desplazamiento de la página siguiente, o undefined si no queda nada.
+ *
+ * El backend quita de su lista los discos aprobados u omitidos, así que el
+ * offset son los discos cargados que SIGUEN en ella. `settled` son los que ya
+ * no están allí aunque la pantalla los conserve (aprobación a medias).
+ */
+export function nextSelectionOffset(
+  pages: readonly SelectionPage[],
+  tab: SelectionTab,
+  settled: ReadonlySet<string>
+): number | undefined {
+  const last = pages[pages.length - 1];
+  if (!last) return undefined;
+  const ids = new Set(pages.flatMap((p) => p.items.map((a) => a.albumId)));
+  const open = [...ids].filter((id) => !settled.has(id)).length;
+  return open < last.totals[tab] ? open : undefined;
+}
+
+/** Ajusta el contador de una pestaña sin esperar al servidor. */
+export function shiftTotal(data: SelectionData, tab: SelectionTab, by: number): SelectionData {
+  return {
+    ...data,
+    pages: data.pages.map((p) => ({
+      ...p,
+      totals: { ...p.totals, [tab]: Math.max(0, p.totals[tab] + by) }
+    }))
+  };
+}
+
+/** Límites del backend para aprobar. */
+export const MIN_PLAY_COUNT = 6;
+export const MAX_PLAY_COUNT = 100;
+export const MAX_SONGS_PER_APPROVAL = 50;
+
+export function clampPlayCount(raw: string, fallback: number): number {
+  const n = Math.round(Number(raw));
+  if (!raw.trim() || Number.isNaN(n)) return fallback;
+  return Math.min(MAX_PLAY_COUNT, Math.max(MIN_PLAY_COUNT, n));
+}
+
+/** Lectura de una aprobación. `done` incluye las que ya tenían suficientes
+    reproducciones: para el usuario el resultado es el mismo. */
+export function readApproval(results: readonly ApprovalResult[]) {
+  const failed = results.filter((r) => r.status === 'failed');
+  const done = results.length - failed.length;
+  const title =
+    failed.length === 0
+      ? plural(done, 'canción aprobada', 'canciones aprobadas')
+      : done === 0
+        ? 'No se ha aprobado ninguna canción'
+        : `${plural(done, 'aprobada', 'aprobadas')}, ${failed.length} con error`;
+  return { done, written: results.some((r) => r.status === 'approved'), failed, title, firstError: failed.find((r) => r.error)?.error ?? null };
+}
+
+export function readUndo(r: UndoResponse): { ok: boolean; title: string; detail?: string } {
+  if (r.failed > 0) {
+    return {
+      ok: false,
+      title: r.restored > 0 ? 'Aprobación deshecha a medias' : 'No se ha podido deshacer',
+      detail: `${plural(r.failed, 'canción sigue', 'canciones siguen')} con las reproducciones subidas.`
+    };
+  }
+  if (r.restored === 0) {
+    return { ok: true, title: 'No había nada que restar', detail: 'La subida no llegó a aplicarse en Navidrome.' };
+  }
+  return { ok: true, title: 'Aprobación deshecha' };
+}
+
+// ── Formato ────────────────────────────────────────────────────────────────
+
+const dayMonth = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+/** «28 de diciembre» a partir de YYYY-MM-DD o ISO. */
+export function formatDay(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? iso : dayMonth.format(t);
+}
+
+// ── Orden y agrupación ─────────────────────────────────────────────────────
+
+/** De más a menos popular; sin dato, al final. Sin propuesta de Deezer no hay
+    popularidad que valga: orden del disco, tal como llega. */
+export function orderTracks(album: Pick<SelectionAlbum, 'basis' | 'tracks'>): SelectionTrack[] {
+  if (album.basis === 'none') return album.tracks;
+  return [...album.tracks].sort((a, b) => (b.popularity ?? -1) - (a.popularity ?? -1));
+}
+
+const LABEL_ORDER = Object.keys(TREND_LABELS) as TrendLabel[];
+
+/** Grupos no vacíos, en el orden en que interesan; dentro, el del backend. */
+export function groupTrends(items: readonly TrendItem[]): { label: TrendLabel; items: TrendItem[] }[] {
+  return LABEL_ORDER.map((label) => ({ label, items: items.filter((i) => i.label === label) })).filter(
+    (g) => g.items.length > 0
+  );
+}

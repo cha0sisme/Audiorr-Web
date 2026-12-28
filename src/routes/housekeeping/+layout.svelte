@@ -4,11 +4,12 @@
    *
    * Navegación primaria en sidebar de 5 secciones (Resumen / Curaduría /
    * Contenido / Personas / Diagnóstico). La reagrupación es solo VISUAL: las
-   * 8 rutas físicas siguen donde estaban; el sidebar y los sub-tabs de
+   * rutas físicas siguen donde estaban; el sidebar y los sub-tabs de
    * Curaduría navegan a ellas. Sin mover archivos ni redirects.
    *
    *   - Curaduría agrupa portada (Home) + editorial (Destacadas) +
-   *     covers (Smart covers) + artwork (Animated artwork) vía sub-tabs.
+   *     covers (Smart covers) + artwork (Animated artwork) + las tres de
+   *     Música (recomendaciones, seleccion, tendencias) vía sub-tabs.
    *   - Footer del sidebar = salud de NAVIDROME (servidor de música): ping
    *     one-shot al entrar + botón recomprobar. NO es un loop (el shell está
    *     siempre montado; un poll aquí sería movimiento ocioso permanente).
@@ -64,16 +65,17 @@
   const SECTIONS: Section[] = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/housekeeping/dashboard',   Icon: House,     match: ['dashboard'] },
     { id: 'biblioteca',  label: 'Biblioteca',  href: '/housekeeping/biblioteca',  Icon: ChartBar,  match: ['biblioteca'] },
-    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork'] },
+    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'tendencias'] },
     { id: 'contenido',   label: 'Contenido',   href: '/housekeeping/contenido',   Icon: FilmReel,  match: ['contenido'] },
     { id: 'personas',    label: 'Personas',    href: '/housekeeping/usuarios',    Icon: Users,     match: ['usuarios'] },
     { id: 'diagnostico', label: 'Diagnóstico', href: '/housekeeping/diagnostics', Icon: Waveform,  match: ['diagnostics'] }
   ];
 
   // Sub-tabs de Curaduría — segundo nivel, solo visible dentro de la sección.
-  // Agrupadas 2+2 para hacer visible la relación: Portada (Home + Destacadas,
+  // Agrupadas para hacer visible la relación: Portada (Home + Destacadas,
   // acopladas — Destacadas alimenta el builder de Home) vs. Assets visuales
-  // (Smart covers + Animated artwork, familia de imágenes generadas).
+  // (Smart covers + Animated artwork, familia de imágenes generadas) vs. Música
+  // (qué canciones conseguir y cuáles entran en las playlists).
   type SubTab = { label: string; href: string; seg: string };
   type SubTabGroup = { label: string; tabs: SubTab[] };
   const CURADURIA_GROUPS: SubTabGroup[] = [
@@ -89,6 +91,14 @@
       tabs: [
         { label: 'Smart covers',     href: '/housekeeping/covers',  seg: 'covers' },
         { label: 'Animated artwork', href: '/housekeeping/artwork', seg: 'artwork' }
+      ]
+    },
+    {
+      label: 'Música',
+      tabs: [
+        { label: 'Recomendaciones', href: '/housekeeping/recomendaciones', seg: 'recomendaciones' },
+        { label: 'Selección',       href: '/housekeeping/seleccion',       seg: 'seleccion' },
+        { label: 'Tendencias',      href: '/housekeeping/tendencias',      seg: 'tendencias' }
       ]
     }
   ];
@@ -383,7 +393,7 @@
     min-width: 0;
   }
 
-  /* ─── Sub-tabs de Curaduría (segundo nivel, agrupadas 2+2) ───────────── */
+  /* ─── Sub-tabs de Curaduría (segundo nivel, agrupadas) ───────────── */
   .hk-subtabs {
     display: flex;
     align-items: flex-end;
@@ -505,5 +515,7 @@
   @media (max-width: 640px) {
     .hk-nav-item span { display: none; }
     .hk-nav-item { padding: var(--space-2); }
+    /* Para que las tres pestañas de Música quepan sin cortar la última. */
+    .hk-subtab { padding: var(--space-2) 10px; }
   }
 </style>
