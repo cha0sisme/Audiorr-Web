@@ -15,6 +15,7 @@
  * Audiorr-backend.
  */
 
+import { z } from 'zod';
 import { browser } from '$app/environment';
 import { env } from '$env/dynamic/public';
 
@@ -47,12 +48,32 @@ export interface MusicApiResponse {
   error?: string;
 }
 
-export interface SongData {
-  success: boolean;
-  play_count?: number;
-  tags?: { mood: string; genre: string; language: string };
-  error?: string;
-}
+const TagUpdateSchema = z.object({
+  success: z.boolean(),
+  message: z.string().optional(),
+  error: z.string().optional(),
+  /** Los valores que han quedado en el archivo. */
+  after: z.array(z.string()).optional()
+});
+export type TagUpdate = z.infer<typeof TagUpdateSchema> & {
+  /** El archivo cambió después de leerlo: hay que volver a cargar. */
+  conflict?: boolean;
+};
+
+const TagValuesSchema = z.object({
+  mood: z.array(z.string()),
+  genre: z.array(z.string()),
+  language: z.array(z.string())
+});
+const SongDataSchema = z.object({
+  success: z.boolean(),
+  play_count: z.number().optional(),
+  values: TagValuesSchema.optional(),
+  /** Hay reproducciones, pero no se han podido leer las etiquetas. */
+  tags_error: z.string().optional(),
+  error: z.string().optional()
+});
+export type SongData = z.infer<typeof SongDataSchema>;
 
 /**
  * Actualiza el play count de una canción.
@@ -76,21 +97,24 @@ export async function updatePlayCount(
 }
 
 /**
- * Actualiza un tag (mood, genre, language) de una canción.
+ * Deja un tag (mood, genre, language) justo con estos valores, separados por
+ * «;». `expected` son los que se leyeron: si ya no son esos, no se guarda.
  * Endpoint: POST /api/update_tag
  */
 export async function updateTag(
   songId: string,
   tag: SmartTagField,
-  value: string
-): Promise<MusicApiResponse> {
+  value: string,
+  expected: string[]
+): Promise<TagUpdate> {
   try {
     const response = await fetch(`${BASE()}/api/update_tag`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ song_id: songId, tag, value })
+      body: JSON.stringify({ song_id: songId, tag, value, expected })
     });
-    return (await response.json()) as MusicApiResponse;
+    const result = TagUpdateSchema.parse(await response.json());
+    return { ...result, conflict: response.status === 409 };
   } catch (err) {
     console.error('[MusicApiService] updateTag falló:', err);
     return { success: false, error: 'Error de red al conectar con Music-API.' };
@@ -106,7 +130,7 @@ export async function getSongData(songId: string): Promise<SongData> {
     const response = await fetch(
       `${BASE()}/api/song_tags/${encodeURIComponent(songId)}`
     );
-    return (await response.json()) as SongData;
+    return SongDataSchema.parse(await response.json());
   } catch (err) {
     console.error('[MusicApiService] getSongData falló:', err);
     return { success: false, error: 'Error de red al conectar con Music-API.' };

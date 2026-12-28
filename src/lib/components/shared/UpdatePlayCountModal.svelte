@@ -10,7 +10,7 @@
    */
   import { fade, scale } from 'svelte/transition';
   import { tick } from 'svelte';
-  import { X, Hash, MusicNote } from 'phosphor-svelte';
+  import { X, Hash, MusicNote, Warning } from 'phosphor-svelte';
   import { adminToolsUI } from '$stores/admin-tools-ui.svelte';
   import { toasts } from '$stores/toasts.svelte';
   import { getSongData, updatePlayCount } from '$services/MusicApiService';
@@ -18,26 +18,37 @@
   const target = $derived(adminToolsUI.playCountTarget);
 
   let playCount = $state(0);
+  /** Lo que hay en Navidrome; null = no se ha podido leer. */
+  let current = $state<number | null>(null);
+  let loadError = $state<string | null>(null);
+  /** Sube para volver a leer. */
+  let attempt = $state(0);
   let loadingData = $state(true);
   let saving = $state(false);
   let inputEl: HTMLInputElement | undefined = $state();
 
-  const canSave = $derived(!!target && !loadingData && !saving && playCount >= 0);
+  const canSave = $derived(!!target && current !== null && !loadingData && !saving && playCount >= 0);
 
   /** Al abrir: reset + fetch del play_count actual desde Music-API. */
   $effect(() => {
-    const current = target;
-    if (!current) return;
+    const song = target;
+    void attempt;
+    if (!song) return;
 
     playCount = 0;
+    current = null;
+    loadError = null;
     loadingData = true;
     saving = false;
 
     let cancelled = false;
-    void getSongData(current.songId).then((res) => {
-      if (cancelled || adminToolsUI.playCountTarget?.songId !== current.songId) return;
+    void getSongData(song.songId).then((res) => {
+      if (cancelled || adminToolsUI.playCountTarget?.songId !== song.songId) return;
       if (res.success && typeof res.play_count === 'number') {
         playCount = res.play_count;
+        current = res.play_count;
+      } else {
+        loadError = res.error ?? 'No se han podido leer las reproducciones.';
       }
       loadingData = false;
       void tick().then(() => inputEl?.focus());
@@ -136,22 +147,30 @@
     </div>
 
     <form class="cqm-form" onsubmit={submit}>
-      <label class="cqm-field-label" for="playcount-input">
-        {loadingData ? 'Cargando reproducciones actuales…' : `Reproducciones actuales: ${playCount}`}
-      </label>
-      <label class="cqm-input">
-        <Hash size={14} weight="bold" />
-        <input
-          id="playcount-input"
-          bind:this={inputEl}
-          type="number"
-          min="0"
-          value={playCount}
-          oninput={onInput}
-          disabled={loadingData || saving}
-          autocomplete="off"
-        />
-      </label>
+      {#if loadError}
+        <div class="cqm-error" role="alert">
+          <Warning size={12} weight="bold" />
+          <span>{loadError}</span>
+          <button type="button" class="cqm-retry" onclick={() => attempt++}>Reintentar</button>
+        </div>
+      {:else}
+        <label class="cqm-field-label" for="playcount-input">
+          {loadingData ? 'Cargando reproducciones actuales…' : `Reproducciones actuales: ${current}`}
+        </label>
+        <label class="cqm-input">
+          <Hash size={14} weight="bold" />
+          <input
+            id="playcount-input"
+            bind:this={inputEl}
+            type="number"
+            min="0"
+            value={playCount}
+            oninput={onInput}
+            disabled={loadingData || saving}
+            autocomplete="off"
+          />
+        </label>
+      {/if}
       <div class="cqm-actions">
         <button
           type="button"
@@ -174,6 +193,30 @@
 {/if}
 
 <style>
+  .cqm-error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+    color: var(--status-danger);
+  }
+  .cqm-retry {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cqm-retry:hover { background: var(--bg-surface-hover); }
+  .cqm-retry:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .cqm-scrim {
     position: fixed;
     inset: 0;

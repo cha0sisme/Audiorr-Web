@@ -6,7 +6,8 @@
    *
    * Cada campo se guarda independientemente con su propio botón "Guardar"
    * — replica el patrón del legacy y permite tocar un único tag sin
-   * arrastrar los demás. Port del `src/components/SmartTagModal.tsx` del
+   * arrastrar los demás. Guardar sustituye lo que hubiera, así que sin haber
+   * leído los valores actuales no se puede guardar. Port del `src/components/SmartTagModal.tsx` del
    * frontend Audiorr-backend.
    */
   import { fade, scale } from 'svelte/transition';
@@ -23,43 +24,56 @@
 
   type FieldState = {
     value: string;
+    /** Lo que hay en el archivo. */
+    saved: string[];
     saving: boolean;
-    feedback: { ok: boolean; msg: string } | null;
+    feedback: { ok: boolean; msg: string; conflict?: boolean } | null;
   };
 
   const FIELDS: { key: SmartTagField; label: string; placeholder: string }[] = [
-    { key: 'mood', label: 'Mood', placeholder: 'ej: happy, sad, energetic…' },
-    { key: 'genre', label: 'Género', placeholder: 'ej: Rock, Latin Pop…' },
-    { key: 'language', label: 'Idioma', placeholder: 'ej: spa, eng…' }
+    { key: 'mood', label: 'Mood', placeholder: 'ej: happy; energetic' },
+    { key: 'genre', label: 'Género', placeholder: 'ej: Rock; Latin Pop' },
+    { key: 'language', label: 'Idioma', placeholder: 'ej: spa; eng' }
   ];
 
-  const emptyField = (): FieldState => ({ value: '', saving: false, feedback: null });
+  const fieldOf = (saved: string[]): FieldState => ({
+    value: saved.join('; '),
+    saved,
+    saving: false,
+    feedback: null
+  });
 
   let fields = $state<Record<SmartTagField, FieldState>>({
-    mood: emptyField(),
-    genre: emptyField(),
-    language: emptyField()
+    mood: fieldOf([]),
+    genre: fieldOf([]),
+    language: fieldOf([])
   });
   let loadingData = $state(true);
+  let loadError = $state<string | null>(null);
+  /** Sube para volver a leer. */
+  let attempt = $state(0);
   let dialogEl: HTMLDivElement | undefined = $state();
 
   /** Al abrir: reset + fetch de los tags actuales desde Music-API. */
   $effect(() => {
     const current = target;
+    void attempt;
     if (!current) return;
 
-    fields = { mood: emptyField(), genre: emptyField(), language: emptyField() };
     loadingData = true;
+    loadError = null;
 
     let cancelled = false;
     void getSongData(current.songId).then((res) => {
       if (cancelled || adminToolsUI.smartTagsTarget?.songId !== current.songId) return;
-      if (res.success && res.tags) {
+      if (res.success && res.values) {
         fields = {
-          mood: { value: res.tags.mood ?? '', saving: false, feedback: null },
-          genre: { value: res.tags.genre ?? '', saving: false, feedback: null },
-          language: { value: res.tags.language ?? '', saving: false, feedback: null }
+          mood: fieldOf(res.values.mood),
+          genre: fieldOf(res.values.genre),
+          language: fieldOf(res.values.language)
         };
+      } else {
+        loadError = res.tags_error ?? res.error ?? 'No se han podido leer las etiquetas.';
       }
       loadingData = false;
       void tick().then(() => {
@@ -101,11 +115,13 @@
     const val = fields[key].value.trim();
     if (!val || fields[key].saving) return;
     patch(key, { saving: true, feedback: null });
-    const res = await updateTag(target.songId, key, val);
+    const res = await updateTag(target.songId, key, val, fields[key].saved);
     patch(key, {
       saving: false,
+      ...(res.success && res.after ? fieldOf(res.after) : {}),
       feedback: {
         ok: res.success,
+        conflict: res.conflict ?? false,
         msg: res.success
           ? res.message ?? 'Tag actualizado.'
           : res.error ?? 'Error desconocido.'
@@ -165,6 +181,12 @@
     <div class="cqm-form">
       {#if loadingData}
         <div class="cqm-loading">Cargando smart tags actuales…</div>
+      {:else if loadError}
+        <div class="cqm-feedback err" role="alert">
+          <Warning size={12} weight="bold" />
+          <span>{loadError}</span>
+          <button type="button" class="cqm-retry" onclick={() => attempt++}>Reintentar</button>
+        </div>
       {:else}
         {#each FIELDS as f (f.key)}
           {@const state = fields[f.key]}
@@ -217,6 +239,9 @@
                   <Warning size={12} weight="bold" />
                 {/if}
                 <span>{state.feedback.msg}</span>
+                {#if state.feedback.conflict}
+                  <button type="button" class="cqm-retry" disabled={anySaving} onclick={() => attempt++}>Volver a cargar</button>
+                {/if}
               </div>
             {/if}
           </div>
@@ -431,6 +456,20 @@
     padding: 6px 10px;
     border-radius: var(--radius-sm);
   }
+  .cqm-retry {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cqm-retry:hover { background: var(--bg-surface-hover); }
+  .cqm-retry:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .cqm-feedback.ok {
     background: color-mix(in srgb, var(--status-success) 14%, transparent);
     color: var(--status-success);
