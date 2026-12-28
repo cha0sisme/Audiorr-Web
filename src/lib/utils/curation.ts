@@ -5,6 +5,7 @@
 import type {
   ApprovalResult,
   PlaylistIdea,
+  RecommendationsResponse,
   SelectionPage,
   SelectionAlbum,
   SelectionTab,
@@ -87,6 +88,18 @@ export function botRunRefusal(reason: string | null, windowStart?: string): stri
     default:
       return 'El backend no ha podido lanzar la captura.';
   }
+}
+
+// ── Recomendaciones ────────────────────────────────────────────────────────
+
+/** Añade al final las que han entrado. Lo que ya está en pantalla no se mueve
+    ni se quita: el backend deja de devolver lo decidido, y ahí va «Deshacer». */
+export function topUpRecommendations(
+  shown: RecommendationsResponse,
+  fresh: RecommendationsResponse
+): RecommendationsResponse {
+  const seen = new Set(shown.items.map((i) => i.key));
+  return { ...shown, items: [...shown.items, ...fresh.items.filter((i) => !seen.has(i.key))] };
 }
 
 // ── Selección ──────────────────────────────────────────────────────────────

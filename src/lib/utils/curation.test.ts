@@ -14,6 +14,7 @@ import {
   selectionAlbums,
   shiftTotal,
   storeLinks,
+  topUpRecommendations,
   troubledSources,
   warmupDaysLeft
 } from './curation';
@@ -208,6 +209,17 @@ describe('textos y enlaces', () => {
     expect(loadError({ notDeployed: true, status: 404 }, 'x')).toContain('desplegado');
     expect(loadError({ status: 503 }, 'x')).toContain('Navidrome');
     expect(loadError(new Error('boom'), 'x')).toBe('x');
+  });
+});
+
+describe('recomendaciones', () => {
+  it('lo nuevo entra al final sin mover ni quitar lo decidido', () => {
+    const rec = (key: string, decision: 'dismissed' | null = null) => ({
+      key, title: key, artist: 'x', cover: null, popularity: null, genre: null, reason: '', decision, links: { deezer: null, apple: null }
+    });
+    const list = (...items: ReturnType<typeof rec>[]) => ({ week: '2026-12-28', items });
+    const after = topUpRecommendations(list(rec('a'), rec('b', 'dismissed'), rec('c')), list(rec('d'), rec('a'), rec('c')));
+    expect(after.items.map((i) => [i.key, i.decision])).toEqual([['a', null], ['b', 'dismissed'], ['c', null], ['d', null]]);
   });
 });
 

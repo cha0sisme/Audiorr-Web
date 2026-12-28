@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * Housekeeping › Curaduría › Recomendaciones — lote semanal cerrado de
-   * canciones que faltan en la biblioteca. El backend lo mantiene estable de
-   * lunes a domingo, así que aquí no hay filtros ni «cargar más».
+   * Housekeeping › Curaduría › Recomendaciones — canciones que faltan
+   * en la biblioteca. Siempre hay diez por decidir: al decidir una entra otra al
+   * final, así que aquí no hay filtros ni «cargar más».
    */
   import { createQuery } from '@tanstack/svelte-query';
   import PageTitle from '$components/shared/PageTitle.svelte';
@@ -13,7 +13,7 @@
   import SongCover from '$components/housekeeping/curation/SongCover.svelte';
   import { CURATION_KEYS, useDecisions } from '$components/housekeeping/curation/decisions.svelte';
   import { getRecommendations } from '$services/curation';
-  import { formatDay, loadError } from '$utils/curation';
+  import { loadError } from '$utils/curation';
 
   const decisions = useDecisions();
   const recsQ = createQuery(() => ({
@@ -28,7 +28,7 @@
 
 <AdminPanel
   title="Recomendaciones"
-  subtitle="Lo que falta en tu biblioteca, cada semana"
+  subtitle="Lo que falta en tu biblioteca"
   loading={recsQ.isPending}
   error={recsQ.isError && !recsQ.data ? loadError(recsQ.error, 'No se han podido leer las recomendaciones.') : null}
   onRetry={() => recsQ.refetch()}
@@ -37,11 +37,11 @@
 
   <CaptureState
     hasData={items.length > 0}
-    emptyText="No quedan recomendaciones esta semana. El lunes hay un lote nuevo."
+    emptyText="No quedan recomendaciones por ahora."
   />
 
-  {#if recsQ.data && items.length > 0}
-    <p class="week">Semana del {formatDay(recsQ.data.week)}</p>
+  {#if items.length > 0}
+    <p class="note">Al decidir una entra otra. Las que no decidas cambian cada lunes.</p>
     <ul class="grid">
       {#each items as item (item.key)}
         <li class="card" class:closed={item.decision === 'dismissed' || item.decision === 'owned'}>
@@ -67,10 +67,10 @@
 </AdminPanel>
 
 <style>
-  .week { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+  .note { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
   .grid {
     display: grid;
-    /* Como mucho 5 por fila: el lote son 10 y así cierra en dos filas. */
+    /* Como mucho 5 por fila: son 10 por decidir y así cierran en dos filas. */
     grid-template-columns: repeat(auto-fill, minmax(max(180px, (100% - 4 * var(--space-4)) / 5), 1fr));
     gap: var(--space-6) var(--space-4);
     list-style: none;

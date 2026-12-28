@@ -102,7 +102,7 @@ export const RecommendationSchema = z.object({
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 
 export const RecommendationsResponseSchema = z.object({
-  /** Lunes de la semana del lote (YYYY-MM-DD). */
+  /** Lunes de la semana en curso (YYYY-MM-DD): entonces cambian las ignoradas. */
   week: z.string(),
   items: z.array(RecommendationSchema)
 });
@@ -255,6 +255,8 @@ export type PlaylistIdea = z.infer<typeof PlaylistIdeaSchema>;
 export const PlaylistIdeasSchema = z.object({
   /** Buscando propuestas ahora mismo. */
   proposing: z.boolean(),
+  /** Por qué falló la última búsqueda; texto para mostrar tal cual. */
+  proposeError: z.string().nullish(),
   suggested: z.array(PlaylistIdeaSchema),
   active: z.array(PlaylistIdeaSchema),
   dismissed: z.array(PlaylistIdeaSchema)

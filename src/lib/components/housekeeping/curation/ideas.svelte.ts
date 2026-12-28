@@ -10,12 +10,12 @@ import { actOnPlaylistIdea, getPlaylistIdeas, renamePlaylistIdea, type IdeaActio
 import type { PlaylistIdea } from '$types/curation';
 import { CURATION_KEYS } from './decisions.svelte';
 
-export type IdeasData = { proposing: boolean; ideas: PlaylistIdea[] };
+export type IdeasData = { proposing: boolean; proposeError: string | null; ideas: PlaylistIdea[] };
 
 /** En una sola lista: así decidir cambia una idea sin moverla de sitio. */
 export async function loadIdeas(): Promise<IdeasData> {
-  const { proposing, suggested, active, dismissed } = await getPlaylistIdeas();
-  return { proposing, ideas: [...suggested, ...active, ...dismissed] };
+  const { proposing, proposeError = null, suggested, active, dismissed } = await getPlaylistIdeas();
+  return { proposing, proposeError, ideas: [...suggested, ...active, ...dismissed] };
 }
 
 export class Ideas {

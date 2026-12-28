@@ -48,8 +48,9 @@
   );
   const dismissed = $derived(all.filter((i) => i.status === 'dismissed'));
   const undecided = $derived(all.filter((i) => i.status === 'suggested').length);
+  const proposeError = $derived(ideasQ.data?.proposing ? null : (ideasQ.data?.proposeError ?? null));
   const starting = $derived(
-    !!ideasQ.data?.proposing || ideasQ.dataUpdatedAt - waitingSince < FIRST_BATCH_MS
+    !!ideasQ.data?.proposing || (!proposeError && ideasQ.dataUpdatedAt - waitingSince < FIRST_BATCH_MS)
   );
   const previewed = $derived(all.find((i) => i.key === previewKey) ?? null);
 
@@ -78,14 +79,19 @@
         <AdminStatusPill tone="running" label="Preparando las primeras propuestas" />
         <p>Tarda un par de minutos desde que arranca el backend.</p>
       {:else}
-        <p>Aún no hay propuestas. El backend lo vuelve a intentar cada día a las 04:00.</p>
+        <p>
+          {proposeError ? `No se han podido buscar propuestas: ${proposeError}.` : 'Aún no hay propuestas.'}
+          Se reintenta solo.
+        </p>
         <Button variant="secondary" size="sm" loading={ideasQ.isFetching} onclick={retry}>Volver a comprobar</Button>
       {/if}
     </div>
   {:else}
     <section>
       <h3>Por decidir</h3>
-      {#if undecided >= MAX_WAITING_IDEAS}
+      {#if proposeError}
+        <p class="note">No se han podido buscar propuestas nuevas: {proposeError}.</p>
+      {:else if undecided >= MAX_WAITING_IDEAS}
         <p class="note">No llegarán más propuestas hasta que decidas alguna.</p>
       {/if}
       {#if pending.length > 0}

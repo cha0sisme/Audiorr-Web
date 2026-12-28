@@ -64,10 +64,12 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
     min-height: 32px;
   }
-  .actions :global(button[data-variant='secondary']) { padding: 0 var(--space-3); }
+  /* En la tarjeta más estrecha (180 px) caben justo los tres botones. */
+  .actions :global(button[data-variant='secondary']) { padding: 0 var(--space-2); }
+  .actions :global(button[data-variant='secondary'] .label) { gap: var(--space-1); }
+  .actions :global(button[data-variant='secondary'] svg) { flex-shrink: 0; }
   .done {
     font-size: var(--text-sm);
     color: var(--text-secondary);

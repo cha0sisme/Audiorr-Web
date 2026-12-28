@@ -7,8 +7,9 @@
  */
 import { useQueryClient, type QueryClient } from '@tanstack/svelte-query';
 import { SvelteSet } from 'svelte/reactivity';
-import { decide, type DecisionTarget } from '$services/curation';
+import { decide, getRecommendations, type DecisionTarget } from '$services/curation';
 import { toasts } from '$stores/toasts.svelte';
+import { topUpRecommendations } from '$utils/curation';
 import type {
   CurationDecision,
   PendingItem,
@@ -65,6 +66,7 @@ export class Decisions {
       await decide(target, decision);
       this.#patch(song, decision);
       void this.#client.invalidateQueries({ queryKey: CURATION_KEYS.pending });
+      if (decision !== null) void this.#topUp(song);
       return true;
     } catch (err) {
       toasts.error('No se ha guardado la decisión', err instanceof Error ? err.message : undefined);
@@ -72,6 +74,17 @@ export class Decisions {
     } finally {
       this.#busy.delete(id);
     }
+  }
+
+  /** Al decidir una recomendación entra otra en su lugar. */
+  async #topUp(song: Song) {
+    const key = CURATION_KEYS.recommendations;
+    const shown = this.#client.getQueryData<RecommendationsResponse>(key);
+    if (!shown?.items.some((i) => i.title === song.title && i.artist === song.artist)) return;
+    // Si falla no se avisa: la decisión está guardada y saldrá al volver a entrar.
+    const fresh = await getRecommendations().catch(() => null);
+    if (!fresh) return;
+    this.#client.setQueryData<RecommendationsResponse>(key, (d) => (d ? topUpRecommendations(d, fresh) : d));
   }
 
   /** Por título y artista: la misma canción puede estar en Tendencias (con id),
