@@ -17,6 +17,9 @@ import {
   HistoryResponseSchema,
   OkSchema,
   PendingResponseSchema,
+  PlaylistIdeaPreviewSchema,
+  PlaylistIdeaSchema,
+  PlaylistIdeasSchema,
   RecommendationsResponseSchema,
   SelectionPageSchema,
   TrendsResponseSchema,
@@ -26,6 +29,9 @@ import {
   type CurationDecision,
   type HistoryResponse,
   type PendingResponse,
+  type PlaylistIdea,
+  type PlaylistIdeaPreview,
+  type PlaylistIdeas,
   type RecommendationsResponse,
   type SelectionPage,
   type SelectionTab,
@@ -121,6 +127,28 @@ export function getSelectionHistory(limit = 20): Promise<HistoryResponse> {
 
 export function undoApproval(batchId: string): Promise<UndoResponse> {
   return request('POST', `${BASE}/selection/undo`, UndoResponseSchema, { batchId });
+}
+
+// ── Playlists sugeridas ────────────────────────────────────────────────────
+
+export function getPlaylistIdeas(): Promise<PlaylistIdeas> {
+  return request('GET', `${BASE}/playlists`, PlaylistIdeasSchema);
+}
+
+/** Las canciones que tendría hoy. */
+export function previewPlaylistIdea(key: string): Promise<PlaylistIdeaPreview> {
+  return request('GET', `${BASE}/playlists/preview?${new URLSearchParams({ key })}`, PlaylistIdeaPreviewSchema);
+}
+
+/** `accept` la crea en Navidrome y tarda segundos; `remove` la borra de allí. */
+export type IdeaAction = 'accept' | 'dismiss' | 'restore' | 'remove';
+
+export function actOnPlaylistIdea(key: string, action: IdeaAction): Promise<PlaylistIdea> {
+  return request('POST', `${BASE}/playlists/${action}`, PlaylistIdeaSchema, { key });
+}
+
+export function renamePlaylistIdea(key: string, name: string): Promise<PlaylistIdea> {
+  return request('POST', `${BASE}/playlists/rename`, PlaylistIdeaSchema, { key, name });
 }
 
 // ── Bot de captura diaria ──────────────────────────────────────────────────

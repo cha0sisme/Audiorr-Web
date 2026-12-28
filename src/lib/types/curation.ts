@@ -226,3 +226,53 @@ export const BotsResponseSchema = z.object({
   killAll: z.boolean(),
   bots: z.array(BotStatusSchema)
 });
+
+// ── GET /playlists ─────────────────────────────────────────────────────────
+export const PlaylistIdeaSchema = z.object({
+  /** Lleva «:» («era:pop:2010»). */
+  key: z.string(),
+  kind: z.enum(['scene', 'around', 'era', 'bsides']),
+  status: z.enum(['suggested', 'active', 'dismissed']),
+  name: z.string(),
+  reason: z.string(),
+  stats: z.object({
+    songs: z.number(),
+    artists: z.number(),
+    /** Canciones que no están en ninguna playlist suya; null = no se sabe. */
+    hidden: z.number().nullable(),
+    topArtists: z.array(z.string())
+  }),
+  /** Tope de canciones de cada tanda. */
+  size: z.number(),
+  navidromeId: z.string().nullable(),
+  proposedAt: z.string(),
+  refreshedDay: z.string().nullable(),
+  /** Texto para mostrar tal cual. */
+  lastError: z.string().nullable()
+});
+export type PlaylistIdea = z.infer<typeof PlaylistIdeaSchema>;
+
+export const PlaylistIdeasSchema = z.object({
+  /** Buscando propuestas ahora mismo. */
+  proposing: z.boolean(),
+  suggested: z.array(PlaylistIdeaSchema),
+  active: z.array(PlaylistIdeaSchema),
+  dismissed: z.array(PlaylistIdeaSchema)
+});
+export type PlaylistIdeas = z.infer<typeof PlaylistIdeasSchema>;
+
+export const PlaylistIdeaPreviewSchema = PlaylistIdeaSchema.extend({
+  tracks: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      artist: z.string(),
+      album: z.string(),
+      albumId: z.string(),
+      year: z.number().nullable(),
+      duration: z.number(),
+      playCount: z.number()
+    })
+  )
+});
+export type PlaylistIdeaPreview = z.infer<typeof PlaylistIdeaPreviewSchema>;

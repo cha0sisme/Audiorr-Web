@@ -22,7 +22,9 @@ export const CURATION_KEYS = {
   pending: ['hk-curation', 'pending'],
   bot: ['hk-curation', 'bot'],
   selection: ['hk-curation', 'selection'],
-  history: ['hk-curation', 'history']
+  history: ['hk-curation', 'history'],
+  ideas: ['hk-curation', 'ideas'],
+  ideaPreview: ['hk-curation', 'idea-preview']
 } as const;
 
 type Song = { title: string; artist: string };

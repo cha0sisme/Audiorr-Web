@@ -8,8 +8,8 @@
    * Curaduría navegan a ellas. Sin mover archivos ni redirects.
    *
    *   - Curaduría agrupa portada (Home) + editorial (Destacadas) +
-   *     covers (Smart covers) + artwork (Animated artwork) + las tres de
-   *     Música (recomendaciones, seleccion, tendencias) vía sub-tabs.
+   *     covers (Smart covers) + artwork (Animated artwork) + las cuatro de
+   *     Música (recomendaciones, seleccion, tendencias, playlists) vía sub-tabs.
    *   - Footer del sidebar = salud de NAVIDROME (servidor de música): ping
    *     one-shot al entrar + botón recomprobar. NO es un loop (el shell está
    *     siempre montado; un poll aquí sería movimiento ocioso permanente).
@@ -65,7 +65,7 @@
   const SECTIONS: Section[] = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/housekeeping/dashboard',   Icon: House,     match: ['dashboard'] },
     { id: 'biblioteca',  label: 'Biblioteca',  href: '/housekeeping/biblioteca',  Icon: ChartBar,  match: ['biblioteca'] },
-    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'tendencias'] },
+    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'tendencias', 'playlists'] },
     { id: 'contenido',   label: 'Contenido',   href: '/housekeeping/contenido',   Icon: FilmReel,  match: ['contenido'] },
     { id: 'personas',    label: 'Personas',    href: '/housekeeping/usuarios',    Icon: Users,     match: ['usuarios'] },
     { id: 'diagnostico', label: 'Diagnóstico', href: '/housekeeping/diagnostics', Icon: Waveform,  match: ['diagnostics'] }
@@ -75,7 +75,7 @@
   // Agrupadas para hacer visible la relación: Portada (Home + Destacadas,
   // acopladas — Destacadas alimenta el builder de Home) vs. Assets visuales
   // (Smart covers + Animated artwork, familia de imágenes generadas) vs. Música
-  // (qué canciones conseguir y cuáles entran en las playlists).
+  // (qué canciones conseguir, cuáles entran en las playlists y qué playlists crear).
   type SubTab = { label: string; href: string; seg: string };
   type SubTabGroup = { label: string; tabs: SubTab[] };
   const CURADURIA_GROUPS: SubTabGroup[] = [
@@ -98,7 +98,8 @@
       tabs: [
         { label: 'Recomendaciones', href: '/housekeeping/recomendaciones', seg: 'recomendaciones' },
         { label: 'Selección',       href: '/housekeeping/seleccion',       seg: 'seleccion' },
-        { label: 'Tendencias',      href: '/housekeeping/tendencias',      seg: 'tendencias' }
+        { label: 'Tendencias',      href: '/housekeeping/tendencias',      seg: 'tendencias' },
+        { label: 'Playlists',       href: '/housekeeping/playlists',       seg: 'playlists' }
       ]
     }
   ];
@@ -106,6 +107,22 @@
   const currentSeg = $derived(page.url.pathname.split('/')[2] ?? 'dashboard');
   const activeSection = $derived(SECTIONS.find((s) => s.match.includes(currentSeg))?.id ?? 'dashboard');
   const inCuraduria = $derived(activeSection === 'curaduria');
+
+  /** Donde las pestañas no caben (móvil), trae a la vista la activa. */
+  function revealActive(cluster: HTMLElement, _seg: string) {
+    const reveal = () => {
+      const tab = cluster.querySelector<HTMLElement>('.active');
+      if (!tab) return;
+      const c = cluster.getBoundingClientRect();
+      const t = tab.getBoundingClientRect();
+      if (t.right > c.right) cluster.scrollLeft += t.right - c.right + 4;
+      else if (t.left < c.left) cluster.scrollLeft -= c.left - t.left + 4;
+    };
+    reveal();
+    // Al cargar Inter las pestañas cambian de ancho.
+    void document.fonts.ready.then(reveal);
+    return { update: reveal };
+  }
 
   // ─── Footer: salud de Navidrome (ping one-shot, sin loop) ───────────────
   let lastLatency = $state<number | null>(null);
@@ -210,7 +227,7 @@
           {#each CURADURIA_GROUPS as group (group.label)}
             <div class="hk-subtab-group" role="group" aria-label={group.label}>
               <span class="hk-subtab-grouplabel">{group.label}</span>
-              <div class="hk-subtab-cluster">
+              <div class="hk-subtab-cluster" use:revealActive={currentSeg}>
                 {#each group.tabs as tab (tab.seg)}
                   <a
                     class="hk-subtab"
@@ -515,7 +532,6 @@
   @media (max-width: 640px) {
     .hk-nav-item span { display: none; }
     .hk-nav-item { padding: var(--space-2); }
-    /* Para que las tres pestañas de Música quepan sin cortar la última. */
     .hk-subtab { padding: var(--space-2) 10px; }
   }
 </style>

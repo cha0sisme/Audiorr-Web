@@ -9,6 +9,8 @@ import {
   orderTracks,
   readApproval,
   readUndo,
+  renewalText,
+  rotationText,
   selectionAlbums,
   shiftTotal,
   storeLinks,
@@ -18,6 +20,7 @@ import {
 import {
   ApprovalResponseSchema,
   PendingResponseSchema,
+  PlaylistIdeasSchema,
   RecommendationsResponseSchema,
   SelectionPageSchema,
   TrendsResponseSchema,
@@ -205,5 +208,42 @@ describe('textos y enlaces', () => {
     expect(loadError({ notDeployed: true, status: 404 }, 'x')).toContain('desplegado');
     expect(loadError({ status: 503 }, 'x')).toContain('Navidrome');
     expect(loadError(new Error('boom'), 'x')).toBe('x');
+  });
+});
+
+describe('playlists sugeridas', () => {
+  const idea = {
+    key: 'era:pop:2010',
+    kind: 'era' as const,
+    status: 'suggested' as const,
+    name: 'Pop 2010s',
+    reason: 'Pop publicado entre 2010 y 2019.',
+    stats: { songs: 154, artists: 20, hidden: null, topArtists: ['Rihanna'] },
+    size: 50,
+    navidromeId: null,
+    proposedAt: '2026-12-28',
+    refreshedDay: null,
+    lastError: null
+  };
+
+  it('acepta el contrato, también sin saber cuántas están olvidadas', () => {
+    expect(PlaylistIdeasSchema.parse({ proposing: false, suggested: [idea], active: [], dismissed: [] }).suggested).toHaveLength(1);
+  });
+
+  it('cuenta los días de renovación en hora de Madrid', () => {
+    // 23:30 UTC del 27 ya es día 28 en Madrid.
+    const now = new Date('2026-12-27T23:30:00Z');
+    const text = (refreshedDay: string | null) => renewalText({ kind: 'era', refreshedDay }, now);
+    expect(text('2026-12-28')).toBe('Renovada hoy');
+    expect(text('2026-12-27')).toBe('Renovada ayer');
+    expect(text('2026-12-20')).toBe('Renovada el 20 de diciembre');
+    expect(text(null)).toBe('Aún sin renovar');
+    expect(renewalText({ kind: 'bsides', refreshedDay: '2026-12-28' }, now)).toBe('Cambia cada lunes');
+  });
+
+  it('solo promete cambios si no caben todas', () => {
+    expect(rotationText(idea, 50)).toBe('50 de 154 canciones. Cambian cada día.');
+    expect(rotationText({ ...idea, kind: 'bsides' }, 50)).toContain('cada lunes');
+    expect(rotationText({ ...idea, stats: { ...idea.stats, songs: 41 } }, 41)).toBe('41 canciones');
   });
 });

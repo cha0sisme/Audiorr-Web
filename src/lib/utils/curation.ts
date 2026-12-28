@@ -4,6 +4,7 @@
  */
 import type {
   ApprovalResult,
+  PlaylistIdea,
   SelectionPage,
   SelectionAlbum,
   SelectionTab,
@@ -176,6 +177,30 @@ const dayMonth = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long
 export function formatDay(iso: string): string {
   const t = Date.parse(iso);
   return Number.isNaN(t) ? iso : dayMonth.format(t);
+}
+
+// ── Playlists sugeridas ────────────────────────────────────────────────────
+
+/** Con tantas sin decidir, el backend deja de proponer. */
+export const MAX_WAITING_IDEAS = 16;
+
+const madridDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' });
+
+/** Cuándo cambió por última vez una playlist creada. */
+export function renewalText(idea: Pick<PlaylistIdea, 'kind' | 'refreshedDay'>, now = new Date()): string {
+  // Su `refreshedDay` avanza a diario aunque las canciones sean las mismas.
+  if (idea.kind === 'bsides') return 'Cambia cada lunes';
+  if (!idea.refreshedDay) return 'Aún sin renovar';
+  const age = Date.parse(madridDay.format(now)) - Date.parse(idea.refreshedDay);
+  if (age === 0) return 'Renovada hoy';
+  if (age === 86_400_000) return 'Renovada ayer';
+  return `Renovada el ${formatDay(idea.refreshedDay)}`;
+}
+
+/** Cuántas suenan de las que hay. Si caben todas, no hay nada que rotar. */
+export function rotationText(idea: Pick<PlaylistIdea, 'kind' | 'stats'>, today: number): string {
+  if (today >= idea.stats.songs) return plural(today, 'canción', 'canciones');
+  return `${today} de ${idea.stats.songs} canciones. Cambian cada ${idea.kind === 'bsides' ? 'lunes' : 'día'}.`;
 }
 
 // ── Orden y agrupación ─────────────────────────────────────────────────────
