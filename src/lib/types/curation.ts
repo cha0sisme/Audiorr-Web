@@ -324,3 +324,73 @@ export const PendingAlbumSchema = z.object({
 export type PendingAlbum = z.infer<typeof PendingAlbumSchema>;
 export const PendingAlbumsSchema = z.object({ items: z.array(PendingAlbumSchema) });
 export type PendingAlbums = z.infer<typeof PendingAlbumsSchema>;
+
+// ── GET /genres ────────────────────────────────────────────────────────────
+export const GenreStatusSchema = z.enum(['suggested', 'applying', 'partial', 'applied', 'dismissed']);
+export type GenreStatus = z.infer<typeof GenreStatusSchema>;
+
+export const GenreSuggestionSchema = z.object({
+  genre: z.string(),
+  confidence: z.enum(['high', 'medium']),
+  /** Texto para mostrar tal cual. */
+  reason: z.string(),
+  /** `now` entrarían ya; `later`, además, con más reproducciones. */
+  playlists: z.array(z.object({ playlist: z.string(), now: z.number(), later: z.number() }))
+});
+export type GenreSuggestion = z.infer<typeof GenreSuggestionSchema>;
+
+export const GenreIdeaSchema = z.object({
+  albumId: z.string(),
+  status: GenreStatusSchema,
+  title: z.string(),
+  artist: z.string(),
+  songs: z.number(),
+  isNew: z.boolean(),
+  current: z.array(z.string()),
+  suggestions: z.array(GenreSuggestionSchema)
+});
+export type GenreIdea = z.infer<typeof GenreIdeaSchema>;
+
+export const GenrePageSchema = z.object({
+  scanning: z.boolean(),
+  progress: z.object({ done: z.number(), total: z.number() }).nullable(),
+  scanError: z.string().nullable(),
+  /** false: no se han podido leer las playlists; vacío no significa ninguna. */
+  playlistsKnown: z.boolean(),
+  totals: z.record(GenreStatusSchema, z.number()),
+  items: z.array(GenreIdeaSchema)
+});
+export type GenrePage = z.infer<typeof GenrePageSchema>;
+
+/** Responde antes de terminar: el disco pasa luego a `applied` o `partial`. */
+export const GenreAcceptSchema = z.object({ batchId: z.string(), songs: z.number() });
+export type GenreAccept = z.infer<typeof GenreAcceptSchema>;
+
+export const GenreBatchSchema = z.object({
+  batchId: z.string(),
+  albumId: z.string(),
+  by: z.string(),
+  at: z.string(),
+  /** De la primera canción: las demás pueden seguir sin deshacer. */
+  undoneAt: z.string().nullable(),
+  songs: z.array(
+    z.object({
+      songId: z.string(),
+      title: z.string(),
+      artist: z.string(),
+      /** null = no se llegó a leer el archivo. */
+      before: z.array(z.string()).nullable(),
+      after: z.array(z.string()).nullable(),
+      error: z.string().nullable()
+    })
+  )
+});
+export type GenreBatch = z.infer<typeof GenreBatchSchema>;
+export const GenreHistorySchema = z.object({ items: z.array(GenreBatchSchema) });
+export type GenreHistory = z.infer<typeof GenreHistorySchema>;
+
+export const GenreUndoSchema = z.object({
+  restored: z.number(),
+  skipped: z.array(z.object({ title: z.string(), error: z.string() }))
+});
+export type GenreUndo = z.infer<typeof GenreUndoSchema>;

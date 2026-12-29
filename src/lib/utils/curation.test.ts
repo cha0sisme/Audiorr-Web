@@ -5,9 +5,14 @@ import {
   clampPlayCount,
   groupTrends,
   loadError,
+  moveGenreIdea,
+  nextGenreOffset,
   nextSelectionOffset,
   orderTracks,
+  playlistEffectText,
   readApproval,
+  readGenreBatch,
+  readGenreUndo,
   readUndo,
   renewalText,
   rotationText,
@@ -21,11 +26,13 @@ import {
 import {
   AlbumIdeasSchema,
   ApprovalResponseSchema,
+  GenrePageSchema,
   PendingResponseSchema,
   PlaylistIdeasSchema,
   RecommendationsResponseSchema,
   SelectionPageSchema,
   TrendsResponseSchema,
+  type GenreStatus,
   type SelectionPage
 } from '$types/curation';
 
@@ -271,5 +278,50 @@ describe('playlists sugeridas', () => {
     expect(rotationText(idea, 50)).toBe('50 de 154 canciones. Cambian cada día.');
     expect(rotationText({ ...idea, kind: 'bsides' }, 50)).toContain('cada lunes');
     expect(rotationText({ ...idea, stats: { ...idea.stats, songs: 41 } }, 41)).toBe('41 canciones');
+  });
+});
+
+describe('géneros sugeridos', () => {
+  const idea = (albumId: string, status: GenreStatus = 'suggested') => ({
+    albumId, status, title: albumId, artist: 'x', songs: 10, isNew: false, current: ['Hip-Hop'],
+    suggestions: [{ genre: 'Boom Bap', confidence: 'high' as const, reason: '', playlists: [] }]
+  });
+  const page = (suggested: number, ...items: ReturnType<typeof idea>[]) =>
+    GenrePageSchema.parse({
+      scanning: false, progress: null, scanError: null, playlistsKnown: true,
+      totals: { suggested, applying: 0, partial: 0, applied: 0, dismissed: 0 }, items
+    });
+
+  it('decidir un disco no lo mueve, y la página siguiente cuenta solo los que quedan', () => {
+    const before = page(4, idea('a'), idea('b'), idea('c'));
+    expect(nextGenreOffset([before])).toBe(3);
+    const after = moveGenreIdea(before, 'b', 'suggested', 'dismissed');
+    expect(after.items.map((i) => i.status)).toEqual(['suggested', 'dismissed', 'suggested']);
+    expect(after.totals).toMatchObject({ suggested: 3, dismissed: 1 });
+    expect(nextGenreOffset([after])).toBe(2);
+    expect(nextGenreOffset([moveGenreIdea(page(2, idea('a'), idea('b')), 'a', 'suggested', 'applying')])).toBeUndefined();
+  });
+
+  it('las playlists son una posibilidad, en singular y en plural', () => {
+    expect(playlistEffectText({ playlist: 'p', now: 3, later: 5 })).toBe('3 canciones ya y 5 más si suben de reproducciones');
+    expect(playlistEffectText({ playlist: 'p', now: 0, later: 1 })).toBe('1 canción si sube de reproducciones');
+    expect(playlistEffectText({ playlist: 'p', now: 1, later: 0 })).toBe('1 canción');
+  });
+
+  it('lee un cambio: qué se añadió, qué falló y si hay algo que deshacer', () => {
+    const song = (before: string[] | null, after: string[] | null, error: string | null = null) => ({
+      songId: '1', title: 't', artist: 'x', before, after, error
+    });
+    const batch = { batchId: '1', albumId: 'a', by: 'x', at: '', undoneAt: null };
+    const read = readGenreBatch({ ...batch, songs: [song(['A'], ['A', 'B']), song(['A', 'B'], ['A', 'B']), song(null, null, 'sin permiso')] });
+    expect(read).toMatchObject({ added: ['B'], changed: 1, canUndo: true });
+    expect(read.failed).toHaveLength(1);
+    expect(readGenreBatch({ ...batch, songs: [song(['B'], ['B'])] }).canUndo).toBe(false);
+    expect(readGenreBatch({ ...batch, undoneAt: 'x', songs: [song(['A'], ['A', 'B'])] }).canUndo).toBe(false);
+  });
+
+  it('deshacer con canciones saltadas no es un éxito', () => {
+    expect(readGenreUndo({ restored: 9, skipped: [{ title: 'T', error: 'ha cambiado' }] })).toMatchObject({ ok: false, title: 'Deshecho a medias' });
+    expect(readGenreUndo({ restored: 10, skipped: [] }).ok).toBe(true);
   });
 });

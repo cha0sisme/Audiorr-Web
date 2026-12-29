@@ -8,8 +8,8 @@
    * Curaduría navegan a ellas. Sin mover archivos ni redirects.
    *
    *   - Curaduría agrupa portada (Home) + editorial (Destacadas) +
-   *     covers (Smart covers) + artwork (Animated artwork) + las cuatro de
-   *     Música (recomendaciones, seleccion, tendencias, playlists) vía sub-tabs.
+   *     covers (Smart covers) + artwork (Animated artwork) + las cinco de
+   *     Música (recomendaciones, seleccion, generos, tendencias, playlists) vía sub-tabs.
    *   - Footer del sidebar = salud de NAVIDROME (servidor de música): ping
    *     one-shot al entrar + botón recomprobar. NO es un loop (el shell está
    *     siempre montado; un poll aquí sería movimiento ocioso permanente).
@@ -65,7 +65,7 @@
   const SECTIONS: Section[] = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/housekeeping/dashboard',   Icon: House,     match: ['dashboard'] },
     { id: 'biblioteca',  label: 'Biblioteca',  href: '/housekeeping/biblioteca',  Icon: ChartBar,  match: ['biblioteca'] },
-    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'tendencias', 'playlists'] },
+    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'generos', 'tendencias', 'playlists'] },
     { id: 'contenido',   label: 'Contenido',   href: '/housekeeping/contenido',   Icon: FilmReel,  match: ['contenido'] },
     { id: 'personas',    label: 'Personas',    href: '/housekeeping/usuarios',    Icon: Users,     match: ['usuarios'] },
     { id: 'diagnostico', label: 'Diagnóstico', href: '/housekeeping/diagnostics', Icon: Waveform,  match: ['diagnostics'] }
@@ -75,7 +75,8 @@
   // Agrupadas para hacer visible la relación: Portada (Home + Destacadas,
   // acopladas — Destacadas alimenta el builder de Home) vs. Assets visuales
   // (Smart covers + Animated artwork, familia de imágenes generadas) vs. Música
-  // (qué canciones conseguir, cuáles entran en las playlists y qué playlists crear).
+  // (qué conseguir, qué canciones entran en las playlists, qué géneros faltan y qué
+  // playlists crear).
   type SubTab = { label: string; href: string; seg: string };
   type SubTabGroup = { label: string; tabs: SubTab[] };
   const CURADURIA_GROUPS: SubTabGroup[] = [
@@ -98,6 +99,7 @@
       tabs: [
         { label: 'Recomendaciones', href: '/housekeeping/recomendaciones', seg: 'recomendaciones' },
         { label: 'Selección',       href: '/housekeeping/seleccion',       seg: 'seleccion' },
+        { label: 'Géneros',         href: '/housekeeping/generos',         seg: 'generos' },
         { label: 'Tendencias',      href: '/housekeeping/tendencias',      seg: 'tendencias' },
         { label: 'Playlists',       href: '/housekeeping/playlists',       seg: 'playlists' }
       ]

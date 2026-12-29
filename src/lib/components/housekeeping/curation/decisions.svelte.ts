@@ -27,6 +27,10 @@ export const CURATION_KEYS = {
   bot: ['hk-curation', 'bot'],
   selection: ['hk-curation', 'selection'],
   history: ['hk-curation', 'history'],
+  genres: ['hk-curation', 'genres'],
+  genreStatus: ['hk-curation', 'genre-status'],
+  genreHistory: ['hk-curation', 'genre-history'],
+  genresDismissed: ['hk-curation', 'genres-dismissed'],
   ideas: ['hk-curation', 'ideas'],
   ideaPreview: ['hk-curation', 'idea-preview']
 } as const;

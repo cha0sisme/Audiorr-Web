@@ -4,6 +4,12 @@
  */
 import type {
   ApprovalResult,
+  GenreBatch,
+  GenreIdea,
+  GenrePage,
+  GenreStatus,
+  GenreSuggestion,
+  GenreUndo,
   PlaylistIdea,
   SelectionPage,
   SelectionAlbum,
@@ -210,6 +216,62 @@ export function renewalText(idea: Pick<PlaylistIdea, 'kind' | 'refreshedDay'>, n
 export function rotationText(idea: Pick<PlaylistIdea, 'kind' | 'stats'>, today: number): string {
   if (today >= idea.stats.songs) return plural(today, 'canción', 'canciones');
   return `${today} de ${idea.stats.songs} canciones. Cambian cada ${idea.kind === 'bsides' ? 'lunes' : 'día'}.`;
+}
+
+// ── Géneros sugeridos ──────────────────────────────────────────────────────
+
+export type GenreData = { pages: GenrePage[]; pageParams: unknown[] };
+
+export function genreAlbums(data: GenreData | undefined): GenreIdea[] {
+  const seen = new Set<string>();
+  return (data?.pages ?? [])
+    .flatMap((p) => p.items)
+    .filter((a) => (seen.has(a.albumId) ? false : (seen.add(a.albumId), true)));
+}
+
+/** Pasa un disco a otro estado, con sus totales. El disco no se mueve de sitio. */
+export function moveGenreIdea(page: GenrePage, albumId: string, from: GenreStatus, to: GenreStatus): GenrePage {
+  return {
+    ...page,
+    totals: { ...page.totals, [from]: Math.max(0, page.totals[from] - 1), [to]: page.totals[to] + 1 },
+    items: page.items.map((i) => (i.albumId === albumId ? { ...i, status: to } : i))
+  };
+}
+
+/** Desplazamiento de la página siguiente: el backend solo cuenta los que siguen
+    sin decidir. */
+export function nextGenreOffset(pages: GenrePage[]): number | undefined {
+  const last = pages[pages.length - 1];
+  if (!last) return undefined;
+  const open = genreAlbums({ pages, pageParams: [] }).filter((a) => a.status === 'suggested').length;
+  return open < last.totals.suggested ? open : undefined;
+}
+
+/** «3 canciones ya y 5 más si suben de reproducciones». */
+export function playlistEffectText({ now, later }: GenreSuggestion['playlists'][number]): string {
+  if (now === 0) return `${plural(later, 'canción', 'canciones')} si ${later === 1 ? 'sube' : 'suben'} de reproducciones`;
+  if (later === 0) return plural(now, 'canción', 'canciones');
+  return `${plural(now, 'canción', 'canciones')} ya y ${later} más si ${later === 1 ? 'sube' : 'suben'} de reproducciones`;
+}
+
+/** Qué hizo un cambio. Las canciones que ya tenían el género no cuentan. */
+export function readGenreBatch(batch: GenreBatch) {
+  const changed = batch.songs.filter((s) => s.before && s.after && s.after.length > s.before.length);
+  const added = [...new Set(changed.flatMap((s) => s.after!.filter((g) => !s.before!.includes(g))))];
+  const failed = batch.songs.filter((s) => s.error !== null);
+  return { added, changed: changed.length, failed, canUndo: batch.undoneAt === null && changed.length > 0 };
+}
+
+export function readGenreUndo(r: GenreUndo): { ok: boolean; title: string; detail: string } {
+  const first = r.skipped[0];
+  if (first) {
+    return {
+      ok: false,
+      title: r.restored > 0 ? 'Deshecho a medias' : 'No se ha podido deshacer',
+      detail: `${plural(r.skipped.length, 'canción conserva', 'canciones conservan')} los géneros. ${first.title}: ${first.error}`
+    };
+  }
+  return { ok: true, title: 'Géneros quitados', detail: 'El disco queda en Descartados.' };
 }
 
 // ── Orden y agrupación ─────────────────────────────────────────────────────

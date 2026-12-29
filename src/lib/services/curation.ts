@@ -15,6 +15,10 @@ import {
   AlbumIdeasSchema,
   ApprovalResponseSchema,
   BotsResponseSchema,
+  GenreAcceptSchema,
+  GenreHistorySchema,
+  GenrePageSchema,
+  GenreUndoSchema,
   HistoryResponseSchema,
   OkSchema,
   PendingAlbumsSchema,
@@ -30,6 +34,11 @@ import {
   type ApprovalResponse,
   type BotStatus,
   type CurationDecision,
+  type GenreAccept,
+  type GenreHistory,
+  type GenrePage,
+  type GenreStatus,
+  type GenreUndo,
   type HistoryResponse,
   type PendingAlbums,
   type PendingResponse,
@@ -168,6 +177,34 @@ export function actOnPlaylistIdea(key: string, action: IdeaAction): Promise<Play
 
 export function renamePlaylistIdea(key: string, name: string): Promise<PlaylistIdea> {
   return request('POST', `${BASE}/playlists/rename`, PlaylistIdeaSchema, { key, name });
+}
+
+// ── Géneros sugeridos ──────────────────────────────────────────────────────
+
+/** Máximo del backend por petición. */
+export const MAX_GENRE_PAGE = 50;
+
+export function getGenreIdeas(status: GenreStatus, offset = 0, limit = MAX_GENRE_PAGE): Promise<GenrePage> {
+  const q = new URLSearchParams({ status, offset: String(offset), limit: String(limit) });
+  return request('GET', `${BASE}/genres?${q}`, GenrePageSchema);
+}
+
+/** Responde antes de terminar de escribir en los archivos. */
+export function acceptGenres(albumId: string, genres: string[]): Promise<GenreAccept> {
+  return request('POST', `${BASE}/genres/accept`, GenreAcceptSchema, { albumId, genres });
+}
+
+export async function setGenresDismissed(albumId: string, dismissed: boolean): Promise<void> {
+  await request('POST', `${BASE}/genres/${dismissed ? 'dismiss' : 'restore'}`, OkSchema, { albumId });
+}
+
+export function getGenreHistory(limit = 20): Promise<GenreHistory> {
+  return request('GET', `${BASE}/genres/history?limit=${limit}`, GenreHistorySchema);
+}
+
+/** Puede quedar a medias con HTTP 200: mirar siempre `skipped`. */
+export function undoGenres(batchId: string): Promise<GenreUndo> {
+  return request('POST', `${BASE}/genres/undo`, GenreUndoSchema, { batchId });
 }
 
 // ── Bot de captura diaria ──────────────────────────────────────────────────
