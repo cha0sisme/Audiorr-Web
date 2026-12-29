@@ -27,15 +27,12 @@ export type ScrobblePayload = {
   contextName?: string;
 };
 
-/** POST /api/scrobble. No requiere auth header — el backend confía en el
-    `username` del body. Si el endpoint cae 4xx/5xx, el caller decide si
-    enqueuea para retry. */
+/** POST /api/scrobble/scrobble (el router repite el nombre). Exige sesión. Si
+    el endpoint cae 4xx/5xx, el caller decide si enqueuea para retry. */
 export async function recordScrobble(payload: ScrobblePayload): Promise<boolean> {
-  const url = `${backendService.baseUrl}/api/scrobble`;
   try {
-    const res = await fetch(url, {
+    const res = await backendService.authedFetch('/api/scrobble/scrobble', {
       method: 'POST',
-      credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
