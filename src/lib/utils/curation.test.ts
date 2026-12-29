@@ -14,11 +14,12 @@ import {
   selectionAlbums,
   shiftTotal,
   storeLinks,
-  topUpRecommendations,
+  topUp,
   troubledSources,
   warmupDaysLeft
 } from './curation';
 import {
+  AlbumIdeasSchema,
   ApprovalResponseSchema,
   PendingResponseSchema,
   PlaylistIdeasSchema,
@@ -203,6 +204,10 @@ describe('textos y enlaces', () => {
     const [bandcamp, qobuz] = storeLinks('Más & más (feat. Otro)', 'AC/DC');
     expect(bandcamp?.url).toBe('https://bandcamp.com/search?q=AC%2FDC%20M%C3%A1s%20%26%20m%C3%A1s&item_type=t');
     expect(qobuz?.url).not.toContain('Otro');
+    expect(storeLinks('OK Computer', 'Radiohead', 'album').map((s) => s.url)).toEqual([
+      'https://bandcamp.com/search?q=Radiohead%20OK%20Computer&item_type=a',
+      'https://www.qobuz.com/es-es/search/albums/Radiohead%20OK%20Computer'
+    ]);
   });
 
   it('distingue backend sin desplegar, Navidrome caído y el resto', () => {
@@ -218,9 +223,18 @@ describe('recomendaciones', () => {
       key, title: key, artist: 'x', cover: null, popularity: null, genre: null, reason: '', decision, links: { deezer: null, apple: null }
     });
     const list = (...items: ReturnType<typeof rec>[]) => ({ week: '2026-12-28', items });
-    const after = topUpRecommendations(list(rec('a'), rec('b', 'dismissed'), rec('c')), list(rec('d'), rec('a'), rec('c')));
+    const after = topUp(list(rec('a'), rec('b', 'dismissed'), rec('c')), list(rec('d'), rec('a'), rec('c')));
     expect(after.items.map((i) => [i.key, i.decision])).toEqual([['a', null], ['b', 'dismissed'], ['c', null], ['d', null]]);
   });
+});
+
+it('discos: acepta el contrato y los da por no decididos', () => {
+  const album = {
+    key: 'x|y', title: 'Y', artist: 'X', cover: null, songs: 12, owned: 0, origin: 'related', genre: null,
+    reason: 'Artista nuevo para ti', highlights: [{ title: 'Z', popularity: 900_000 }], links: { deezer: 'https://www.deezer.com/album/1' }
+  };
+  const parsed = AlbumIdeasSchema.parse({ week: '2026-12-28', scanning: false, scanError: null, available: 1, items: [album] });
+  expect(parsed.items[0]?.decision).toBeNull();
 });
 
 describe('playlists sugeridas', () => {

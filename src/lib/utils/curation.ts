@@ -5,7 +5,6 @@
 import type {
   ApprovalResult,
   PlaylistIdea,
-  RecommendationsResponse,
   SelectionPage,
   SelectionAlbum,
   SelectionTab,
@@ -39,13 +38,13 @@ export function loadError(err: unknown, fallback: string): string {
 // ── Tiendas sin DRM ────────────────────────────────────────────────────────
 
 /** Búsqueda, no enlace directo: no hay forma de saber si la tienda la tiene. */
-export function storeLinks(title: string, artist: string): { name: string; url: string }[] {
+export function storeLinks(title: string, artist: string, what: 'song' | 'album' = 'song'): { name: string; url: string }[] {
   // «(feat. X)» estropea la búsqueda: las tiendas lo escriben cada una a su modo.
   const clean = title.replace(/\s*[([](?:feat|ft|con|with)\b[^)\]]*[)\]]/gi, '').trim() || title;
   const q = encodeURIComponent(`${artist} ${clean}`);
   return [
-    { name: 'Bandcamp', url: `https://bandcamp.com/search?q=${q}&item_type=t` },
-    { name: 'Qobuz', url: `https://www.qobuz.com/es-es/search/tracks/${q}` }
+    { name: 'Bandcamp', url: `https://bandcamp.com/search?q=${q}&item_type=${what === 'album' ? 'a' : 't'}` },
+    { name: 'Qobuz', url: `https://www.qobuz.com/es-es/search/${what === 'album' ? 'albums' : 'tracks'}/${q}` }
   ];
 }
 
@@ -94,12 +93,9 @@ export function botRunRefusal(reason: string | null, windowStart?: string): stri
 
 /** Añade al final las que han entrado. Lo que ya está en pantalla no se mueve
     ni se quita: el backend deja de devolver lo decidido, y ahí va «Deshacer». */
-export function topUpRecommendations(
-  shown: RecommendationsResponse,
-  fresh: RecommendationsResponse
-): RecommendationsResponse {
+export function topUp<T extends { items: { key: string }[] }>(shown: T, fresh: T): T {
   const seen = new Set(shown.items.map((i) => i.key));
-  return { ...shown, items: [...shown.items, ...fresh.items.filter((i) => !seen.has(i.key))] };
+  return { ...fresh, items: [...shown.items, ...fresh.items.filter((i) => !seen.has(i.key))] };
 }
 
 // ── Selección ──────────────────────────────────────────────────────────────

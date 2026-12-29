@@ -278,3 +278,49 @@ export const PlaylistIdeaPreviewSchema = PlaylistIdeaSchema.extend({
   )
 });
 export type PlaylistIdeaPreview = z.infer<typeof PlaylistIdeaPreviewSchema>;
+
+// ── GET /albums ────────────────────────────────────────────────────────────
+export const AlbumIdeaSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  artist: z.string(),
+  cover: z.string().nullable(),
+  songs: z.number(),
+  /** Canciones del disco que ya están en la biblioteca. */
+  owned: z.number(),
+  /** `related` = artista que aún no está en la biblioteca. */
+  origin: z.enum(['artist', 'related']),
+  genre: z.string().nullable(),
+  reason: z.string(),
+  /** Solo de las que faltan. Popularidad: rank de Deezer, 0 a ~1.000.000. */
+  highlights: z.array(z.object({ title: z.string(), popularity: z.number() })),
+  links: z.object({ deezer: z.string() }),
+  /** El backend solo lista discos sin decidir: esto lo apunta la pantalla. */
+  decision: CurationDecisionSchema.nullable().default(null)
+});
+export type AlbumIdea = z.infer<typeof AlbumIdeaSchema>;
+
+export const AlbumIdeasSchema = z.object({
+  week: z.string(),
+  scanning: z.boolean(),
+  scanError: z.string().nullable(),
+  /** Discos sin decidir en total, también los que no se muestran. */
+  available: z.number(),
+  items: z.array(AlbumIdeaSchema)
+});
+export type AlbumIdeas = z.infer<typeof AlbumIdeasSchema>;
+
+export const PendingAlbumSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  artist: z.string(),
+  cover: z.string().nullable(),
+  since: z.string(),
+  /** null = ya no se sabe cuántas tiene. */
+  songs: z.number().nullable(),
+  owned: z.number(),
+  inLibrary: z.boolean()
+});
+export type PendingAlbum = z.infer<typeof PendingAlbumSchema>;
+export const PendingAlbumsSchema = z.object({ items: z.array(PendingAlbumSchema) });
+export type PendingAlbums = z.infer<typeof PendingAlbumsSchema>;

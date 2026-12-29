@@ -12,10 +12,12 @@
 import type { z } from 'zod';
 import { backendService } from './BackendService.svelte';
 import {
+  AlbumIdeasSchema,
   ApprovalResponseSchema,
   BotsResponseSchema,
   HistoryResponseSchema,
   OkSchema,
+  PendingAlbumsSchema,
   PendingResponseSchema,
   PlaylistIdeaPreviewSchema,
   PlaylistIdeaSchema,
@@ -24,10 +26,12 @@ import {
   SelectionPageSchema,
   TrendsResponseSchema,
   UndoResponseSchema,
+  type AlbumIdeas,
   type ApprovalResponse,
   type BotStatus,
   type CurationDecision,
   type HistoryResponse,
+  type PendingAlbums,
   type PendingResponse,
   type PlaylistIdea,
   type PlaylistIdeaPreview,
@@ -103,6 +107,21 @@ export type DecisionTarget = { trendId: number } | { key: string };
 /** `null` deshace la decisión. */
 export async function decide(target: DecisionTarget, decision: CurationDecision | null): Promise<void> {
   await request('POST', `${BASE}/decisions`, OkSchema, { ...target, decision });
+}
+
+// ── Discos recomendados ────────────────────────────────────────────────────
+
+export function getAlbumIdeas(): Promise<AlbumIdeas> {
+  return request('GET', `${BASE}/albums`, AlbumIdeasSchema);
+}
+
+export function getPendingAlbums(): Promise<PendingAlbums> {
+  return request('GET', `${BASE}/albums/pending`, PendingAlbumsSchema);
+}
+
+/** `null` deshace la decisión. */
+export async function decideAlbum(key: string, decision: CurationDecision | null): Promise<void> {
+  await request('POST', `${BASE}/albums/decisions`, OkSchema, { key, decision });
 }
 
 // ── Selección ──────────────────────────────────────────────────────────────

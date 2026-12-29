@@ -9,7 +9,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/svelte-query';
 import { SvelteSet } from 'svelte/reactivity';
 import { decide, getRecommendations, type DecisionTarget } from '$services/curation';
 import { toasts } from '$stores/toasts.svelte';
-import { topUpRecommendations } from '$utils/curation';
+import { topUp } from '$utils/curation';
 import type {
   CurationDecision,
   PendingItem,
@@ -21,6 +21,9 @@ export const CURATION_KEYS = {
   trends: ['hk-curation', 'trends'],
   recommendations: ['hk-curation', 'recommendations'],
   pending: ['hk-curation', 'pending'],
+  albums: ['hk-curation', 'albums'],
+  pendingAlbums: ['hk-curation', 'pending-albums'],
+  genreLabels: ['hk-curation', 'genre-labels'],
   bot: ['hk-curation', 'bot'],
   selection: ['hk-curation', 'selection'],
   history: ['hk-curation', 'history'],
@@ -84,7 +87,7 @@ export class Decisions {
     // Si falla no se avisa: la decisión está guardada y saldrá al volver a entrar.
     const fresh = await getRecommendations().catch(() => null);
     if (!fresh) return;
-    this.#client.setQueryData<RecommendationsResponse>(key, (d) => (d ? topUpRecommendations(d, fresh) : d));
+    this.#client.setQueryData<RecommendationsResponse>(key, (d) => (d ? topUp(d, fresh) : d));
   }
 
   /** Por título y artista: la misma canción puede estar en Tendencias (con id),

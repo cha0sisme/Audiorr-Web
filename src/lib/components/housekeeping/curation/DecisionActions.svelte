@@ -1,23 +1,26 @@
 <script lang="ts">
-  /** Acciones de una canción propuesta, o la decisión tomada con «Deshacer». */
+  /** Acciones de una canción o un disco propuestos, o la decisión tomada con
+      «Deshacer». */
   import { Check, Plus, X } from 'phosphor-svelte';
   import Button from '$components/shared/Button.svelte';
   import type { CurationDecision } from '$types/curation';
 
   type Props = {
     title: string;
+    what?: 'song' | 'album';
     decision: CurationDecision | null;
     busy: boolean;
     onDecide: (d: CurationDecision) => void;
     onUndo: () => void;
   };
-  let { title, decision, busy, onDecide, onUndo }: Props = $props();
+  let { title, what = 'song', decision, busy, onDecide, onUndo }: Props = $props();
 
-  const DONE: Record<CurationDecision, string> = {
+  const DONE = $derived<Record<CurationDecision, string>>({
     pending: 'En pendientes',
-    dismissed: 'Descartada',
-    owned: 'Marcada como tuya'
-  };
+    dismissed: what === 'album' ? 'Descartado' : 'Descartada',
+    owned: what === 'album' ? 'Marcado como tuyo' : 'Marcada como tuya'
+  });
+  const own = $derived(what === 'album' ? 'Ya lo tengo' : 'Ya la tengo');
 </script>
 
 <div class="actions">
@@ -42,8 +45,8 @@
       class="icon"
       disabled={busy}
       onclick={() => onDecide('owned')}
-      aria-label={`Ya la tengo: ${title}`}
-      title="Ya la tengo"
+      aria-label={`${own}: ${title}`}
+      title={own}
     >
       <Check size={15} weight="bold" />
     </button>
