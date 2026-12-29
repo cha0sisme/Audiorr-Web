@@ -238,7 +238,7 @@ class BackendServiceImpl {
   /** Rota el par de tokens vía `/api/auth/refresh`. Comparte la promesa en
       vuelo para evitar rotaciones concurrentes. Devuelve true si la sesión
       quedó renovada. */
-  private refreshSession(): Promise<boolean> {
+  refreshSession(): Promise<boolean> {
     if (this.refreshInFlight) return this.refreshInFlight;
     const refreshToken = authToken.current?.refreshToken;
     if (!refreshToken) return Promise.resolve(false);

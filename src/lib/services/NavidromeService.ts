@@ -252,24 +252,45 @@ async function backendLogin(candidate: NavidromeCredentials): Promise<{
   };
 }
 
+/** No estrenar un token que puede caducar por el camino. */
+const SESSION_MARGIN_MS = 30_000;
+let loginInFlight: Promise<string> | null = null;
+
 /**
- * Devuelve el sessionToken Bearer vigente, acuñándolo si hace falta.
+ * Devuelve un sessionToken Bearer vigente: el guardado si no ha caducado; si no,
+ * lo renueva; y si no se puede (o no hay sesión), entra de nuevo con las
+ * credenciales Subsonic guardadas. Evita forzar un re-login manual.
  *
- * Casos:
- *   - Sesión ya en el store → la devuelve directa.
- *   - Usuario con credentials pero sin authToken (recarga tras migración, o
- *     sesión perdida) → re-loguea contra el backend con las creds Subsonic
- *     guardadas y persiste el par nuevo. Evita forzar un re-login manual.
+ * `rejected`: token que el backend acaba de rechazar aunque aquí parezca bueno
+ * (sesión cerrada, o renovada por otra pestaña).
  *
- * Lo consume ConnectService para el handshake Socket.IO; cualquier error se
- * propaga como NavidromeError.
+ * Lo consume ConnectService en cada handshake. Tira NavidromeError.
  */
-export async function ensureBackendSession(): Promise<string> {
-  const existing = authToken.current?.sessionToken;
-  if (existing) return existing;
+export async function ensureBackendSession(rejected?: string): Promise<string> {
+  const session = authToken.current;
+  if (
+    session &&
+    session.sessionToken !== rejected &&
+    session.expiresAt - SESSION_MARGIN_MS > Date.now()
+  ) {
+    return session.sessionToken;
+  }
+  if (await backendService.refreshSession()) {
+    const renewed = authToken.current?.sessionToken;
+    if (renewed) return renewed;
+  }
+  loginInFlight ??= loginAgain().finally(() => {
+    loginInFlight = null;
+  });
+  return loginInFlight;
+}
+
+async function loginAgain(): Promise<string> {
   const c = credentials.current;
   if (!c) throw new NavidromeError(401, 'No hay credenciales configuradas');
   const session = await backendLogin(c);
+  // Se ha cerrado sesión mientras tanto: guardar esta la reabriría.
+  if (credentials.current !== c) throw new NavidromeError(409, 'Las credenciales han cambiado');
   authToken.set(session);
   return session.sessionToken;
 }

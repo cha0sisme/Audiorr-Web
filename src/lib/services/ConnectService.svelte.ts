@@ -23,7 +23,7 @@ import { credentials } from '$stores/credentials.svelte';
 import { backendService } from '$services/BackendService.svelte';
 import { player, type Song } from '$stores/player.svelte';
 import { audioEngine } from '$lib/audio/AudioEngine.svelte';
-import { getCoverArtUrl, ensureBackendSession } from '$services/NavidromeService';
+import { NavidromeError, getCoverArtUrl, ensureBackendSession } from '$services/NavidromeService';
 import { diagnosticsBus } from '$stores/diagnostics-bus.svelte';
 import { TransitionRecordSchema } from '$types/diagnostics';
 import type { NavidromeItemArtist } from '$types/navidrome';
@@ -191,6 +191,10 @@ function parseRemoteSongs(arr: unknown[]): RemoteSong[] {
 // ConnectService
 // ============================================================================
 
+/** Espera tras un rechazo del hub: 1 s, 2 s, 4 s… hasta un minuto. */
+const RETRY_MIN_MS = 1000;
+const RETRY_MAX_MS = 60_000;
+
 class ConnectService {
   // observable state
   connectedDevices = $state<ConnectDevice[]>([]);
@@ -203,9 +207,16 @@ class ConnectService {
   private readonly deviceName = deriveDeviceName();
 
   private socket: Socket | null = null;
-  private sessionToken: string | null = null;
-  private isConnecting = false;
   private shouldReconnect = true;
+  /** Token del último handshake y, si el hub no lo quiso, el rechazado. */
+  private sentToken: string | undefined;
+  private rejectedToken: string | undefined;
+  private handshake = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = RETRY_MIN_MS;
+  /** El backend no acepta las credenciales guardadas. Insistir bloquearía la
+      cuenta (límite de intentos): se espera a que cambien. */
+  private loginRefused = false;
 
   /** Mapeo deviceId → friendly name desde devices_list. Lo usamos para mostrar
       "Reproduciendo en {nombre}" al recibir playback_state_update remoto. */
@@ -225,38 +236,33 @@ class ConnectService {
 
   /**
    * Conecta al hub. Llamado desde +layout.svelte cuando creds están listas.
-   * Idempotente — si ya está conectado o conectando, no-op.
+   * Idempotente — si ya está conectado, no-op.
    *
    * Hard gate: sin credenciales Navidrome no hay nada que autenticar contra
    * el backend. Mirror Swift line 82-85.
    */
-  async connect(): Promise<void> {
+  connect(): void {
     if (!browser) return;
-    if (this.socket?.connected) return;
-    if (this.isConnecting) return;
     if (!credentials.current) return;
 
     this.shouldReconnect = true;
+    this.loginRefused = false;
     this.bindNetworkListeners();
+    this.connectNow();
+  }
 
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  /** Conecta sin esperar al siguiente reintento. Siempre sobre el mismo socket:
+      abrir otro dejaría dos conexiones y los eventos por duplicado. */
+  private connectNow(): void {
+    if (!this.shouldReconnect || this.loginRefused || this.socket?.connected) return;
+    if (navigator.onLine === false) {
       console.log('[Connect] Offline — esperando red antes de conectar');
       return;
     }
-
-    this.isConnecting = true;
-    try {
-      const token = await this.authenticate();
-      this.sessionToken = token;
-      this.openSocket(token);
-    } catch (err) {
-      console.error('[Connect] Auth/connect failed:', err);
-      // socket.io-client gestionará el reintento si llegamos a abrir el socket;
-      // si fallamos en `authenticate`, se reintentará al próximo trigger
-      // (online event, nuevo `connect()` desde +layout effect).
-    } finally {
-      this.isConnecting = false;
-    }
+    this.clearRetryTimer();
+    // Sin el `disconnect`, `connect` no adelanta un reintento ya programado.
+    if (this.socket) this.socket.disconnect().connect();
+    else this.openSocket();
   }
 
   /** Cierra la conexión y restaura estado local. */
@@ -458,21 +464,37 @@ class ConnectService {
   // Auth + WebSocket
   // ==========================================================================
 
-  /** sessionToken Bearer para el handshake socket.io. Reutiliza la sesión
-      acuñada por el login web (`authToken` store); si no existe (recarga tras
-      migración), `ensureBackendSession` la re-acuña. Antes hacía un segundo
-      `/api/auth/login` redundante — ahora hay una sola fuente de verdad. */
-  private async authenticate(): Promise<string> {
-    return ensureBackendSession();
+  /**
+   * Credenciales de CADA handshake, también al reconectar: el token cambia al
+   * renovarse la sesión y el anterior deja de valer. Nunca se presenta uno
+   * caducado, porque el hub borraría la sesión entera y ya no se podría renovar.
+   */
+  private async authenticate(send: (auth: { token?: string }) => void): Promise<void> {
+    const handshake = ++this.handshake;
+    let token: string | undefined;
+    try {
+      token = await ensureBackendSession(this.rejectedToken);
+    } catch (err) {
+      console.error('[Connect] Sin sesión para el hub:', err);
+      if (handshake === this.handshake && err instanceof NavidromeError) {
+        this.loginRefused = err.code === 401 || err.code === 403;
+        if (err.retryAfter) this.retryDelay = err.retryAfter * 1000;
+      }
+    }
+    // La conexión se reinició mientras tanto: ya responde el intento nuevo.
+    if (handshake !== this.handshake) return;
+    this.sentToken = token;
+    // Sin token el hub lo rechaza, y el reintento sigue el camino de siempre.
+    send(token ? { token } : {});
   }
 
-  private openSocket(token: string): void {
+  private openSocket(): void {
     // baseUrl puede ser cadena vacía en dev (Vite proxy). socket.io-client
     // resuelve `''` a same-origin, que es lo que queremos.
     const base = backendService.baseUrl || (browser ? window.location.origin : '');
 
     const socket = io(base, {
-      auth: { token },
+      auth: (send) => void this.authenticate(send),
       transports: ['websocket'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -491,6 +513,8 @@ class ConnectService {
   private bindSocketHandlers(socket: Socket): void {
     socket.on('connect', () => {
       this.hubConnected = true;
+      this.rejectedToken = undefined;
+      this.retryDelay = RETRY_MIN_MS;
       console.log(`[Connect] Conectado al hub (sid: ${socket.id})`);
 
       // 1) Registrar este device.
@@ -507,6 +531,10 @@ class ConnectService {
     socket.on('connect_error', (err) => {
       console.warn('[Connect] connect_error:', err.message);
       this.hubConnected = false;
+      // Con un fallo de red socket.io reintenta solo; con un rechazo del hub, no.
+      if (socket.active) return;
+      this.rejectedToken = this.sentToken ?? this.rejectedToken;
+      this.scheduleRetry();
     });
 
     socket.on('disconnect', (reason) => {
@@ -520,9 +548,6 @@ class ConnectService {
       if (wasShowingRemote) this.restoreAfterRemoteDisconnect();
 
       console.log(`[Connect] Desconectado: ${reason}`);
-      // socket.io-client reintenta solo cuando shouldReconnect=true. Si el
-      // disconnect viene de this.disconnect(), shouldReconnect=false y el
-      // tearDown ya cerró el socket — no hace falta más.
     });
 
     // ----- Eventos del backend -----
@@ -851,19 +876,31 @@ class ConnectService {
   }
 
   // ==========================================================================
-  // Network listeners — pausa intentos de connect cuando el browser está offline
+  // Reconexión — tras un rechazo, al volver la red y al volver a la pestaña
   // ==========================================================================
+
+  private scheduleRetry(): void {
+    this.clearRetryTimer();
+    if (!this.shouldReconnect || this.loginRefused) return;
+    this.retryTimer = setTimeout(() => this.connectNow(), this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_MS);
+  }
+
+  private clearRetryTimer(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
 
   private bindNetworkListeners(): void {
     if (this.networkListenersBound) return;
     if (typeof window === 'undefined') return;
     this.networkListenersBound = true;
 
-    window.addEventListener('online', () => {
-      if (this.shouldReconnect && !this.socket?.connected) {
-        console.log('[Connect] Red restaurada — reintentando');
-        void this.connect();
-      }
+    window.addEventListener('online', () => this.connectNow());
+
+    // En segundo plano el navegador frena los temporizadores: al volver, ya.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.connectNow();
     });
 
     window.addEventListener('offline', () => {
@@ -938,6 +975,10 @@ class ConnectService {
 
   private tearDown(): void {
     this.clearStaleRemoteTimer();
+    this.clearRetryTimer();
+    this.handshake++; // un handshake a medias ya no debe responder
+    this.rejectedToken = undefined;
+    this.retryDelay = RETRY_MIN_MS;
     if (this.socket) {
       this.socket.removeAllListeners();
       this.socket.disconnect();

@@ -86,12 +86,11 @@
 
   /** Conexión al Audiorr Hub (Socket.IO) para control remoto cross-device.
       Mirror del iOS ContentView line `ConnectService.shared.connect()` — se
-      arranca cuando hay credenciales válidas y se desconecta en logout.
-      socket.io-client gestiona el reintento exponencial 5s→60s
-      automáticamente; aquí solo trigger inicial + cleanup. */
+      arranca cuando hay credenciales válidas (y al cambiarlas) y se
+      desconecta en logout. Los reintentos son cosa de ConnectService. */
   $effect(() => {
-    if (credentials.isConfigured) {
-      void connectService.connect();
+    if (credentials.current) {
+      connectService.connect();
     } else {
       connectService.disconnect();
     }
