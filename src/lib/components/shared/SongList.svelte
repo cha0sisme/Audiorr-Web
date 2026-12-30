@@ -76,11 +76,19 @@
 
   const renderItems = $derived.by<RenderItem[]>(() => {
     const items: RenderItem[] = [];
+    // Una playlist puede traer la misma canción dos veces, y una clave repetida
+    // tira la página entera.
+    const seen = new Map<string, number>();
+    const unique = (key: string) => {
+      const n = seen.get(key) ?? 0;
+      seen.set(key, n + 1);
+      return n === 0 ? key : `${key}#${n}`;
+    };
     if (!groupByDisc) {
       tracks.forEach((track, i) => {
         items.push({
           kind: 'track',
-          key: track.id,
+          key: unique(track.id),
           track,
           number: i + 1,
           originalIndex: i,
@@ -96,7 +104,7 @@
       if (disc !== prevDisc) {
         items.push({
           kind: 'disc',
-          key: `disc-${disc}`,
+          key: unique(`disc-${disc}`),
           disc,
           label: discLabel(disc),
           visualIndex: visual
@@ -106,7 +114,7 @@
       }
       items.push({
         kind: 'track',
-        key: track.id,
+        key: unique(track.id),
         track,
         // Número real de pista dentro del disco (reinicia por disco) — paridad
         // Apple Music. trackNumber ya viene de `song.track`.

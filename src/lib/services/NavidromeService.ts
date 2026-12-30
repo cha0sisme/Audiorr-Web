@@ -941,7 +941,8 @@ export async function getTopSongs(
     { artist: artistName, count },
     TopSongsResponseSchema
   );
-  return data.topSongs.song ?? [];
+  // Navidrome puede repetir una canción, y las listas van con el id por clave.
+  return [...new Map((data.topSongs.song ?? []).map((s) => [s.id, s])).values()];
 }
 
 /**
