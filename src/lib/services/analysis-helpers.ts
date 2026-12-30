@@ -14,6 +14,15 @@ import type {
   EnergyProfile,
   StructureSegment
 } from '$types/analysis';
+import { camelotKey } from './dj-helpers';
+
+// ── Tonalidad ────────────────────────────────────────────────────────────────
+
+/** Prefiere la del backend, que sabe si es menor; `key` viene sin modo y se leería como mayor.
+    Mirror de `var camelotKey` en SmartMixManager.swift. */
+export function camelot(a: AnalysisResult): string | undefined {
+  return a.camelotKey ?? camelotKey(a.key);
+}
 
 // ── Fade info (vive en diagnostics.fadeInfo) ─────────────────────────────────
 

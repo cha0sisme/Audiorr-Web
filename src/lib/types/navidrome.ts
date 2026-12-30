@@ -184,6 +184,8 @@ export const NavidromeSongSchema = z.object({
   discNumber: z.number().optional(),
   year: z.number().optional(),
   genre: z.string().optional(),
+  /** Todos los géneros; `genre` trae solo el primero. OpenSubsonic. */
+  genres: z.array(z.object({ name: z.string() })).optional(),
   coverArt: z.string().optional(),
   size: z.number().optional(),
   contentType: z.string().optional(),

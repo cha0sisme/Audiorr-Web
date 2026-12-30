@@ -120,7 +120,9 @@ export const AnalysisResultSchema = z
     beats: z.array(z.number()).nullable().optional(),
     beatInterval: z.number().nullable().optional(),
     energy: z.number().nullable().optional(),
+    /** Tónica sin modo («A», «C#»): no distingue mayor de menor. Para comparar tonos, `camelotKey`. */
     key: z.string().nullable().optional(),
+    camelotKey: z.string().nullable().optional(),
     danceability: z.number().nullable().optional(),
     outroStartTime: z.number().nullable().optional(),
     introEndTime: z.number().nullable().optional(),

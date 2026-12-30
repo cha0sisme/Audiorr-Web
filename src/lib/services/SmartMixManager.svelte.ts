@@ -11,9 +11,10 @@
  *   v4.0 — Deep Flow: full backend analysis, structural compatibility,
  *          multi-layer vocal clash, BPM confidence, style affinity.
  *
- * Mirror EXACTO del Swift SmartMixManager.swift (754 LOC). Cualquier cambio
- * de pesos / umbrales / heurísticas debe sincronizarse con iOS para
- * mantener paridad de comportamiento.
+ * Nació como copia del SmartMixManager.swift de iOS. Desde el 2026-12-30 la web
+ * va por delante: cuenta el género, corrige el ritmo dudoso, da menos peso al
+ * tono, separa versiones de una misma canción y no usa la bailabilidad, que es
+ * una fórmula del BPM. iOS sigue con los pesos anteriores.
  *
  * NOTA arquitectura: en iOS, el manager publica `status` via Combine y
  * llama a `PlayerService.shared.updateSmartMixStatus`. En web no existe
@@ -28,7 +29,6 @@ import type { AnalysisResult, EnergyProfile, StructureSegment } from '$types/ana
 import { getBulkAnalysisStatus, analyzeSong } from './AnalysisService';
 import { getStreamUrl } from './NavidromeService';
 import {
-  camelotKey,
   harmonicBPM,
   harmonicPenalty,
   HarmonicCompatibility
@@ -39,7 +39,8 @@ import {
   fadeOutDuration as fp_fadeOutDuration,
   cuePoint as fp_cuePoint,
   lastVocalTime as fp_lastVocalTime,
-  chorusStructure as fp_chorusStructure
+  chorusStructure as fp_chorusStructure,
+  camelot as fp_camelot
 } from './analysis-helpers';
 
 // ============================================================================
@@ -52,7 +53,17 @@ export type SmartMixStatus = 'idle' | 'analyzing' | 'ready' | 'error';
 // AnalyzedSong — wrapper con propiedades pre-computadas (mirror Swift struct)
 // ============================================================================
 
+/** Un choque de tonos suma 20 × KEY_WEIGHT; no tener ningún género en común, GENRE_WEIGHT. */
+const KEY_WEIGHT = 1.0;
+const GENRE_WEIGHT = 25;
+/** Canciones que deben pasar entre dos versiones del mismo tema. */
+const VERSION_GAP = 10;
+
 class AnalyzedSong {
+  /** Géneros con su peso en esta lista: los que lleva casi todo el mundo cuentan poco. */
+  genres = new Map<string, number>();
+  /** Igual en todas las versiones del mismo tema y artista. */
+  readonly versionKey: string;
   readonly song: NavidromeSong;
   readonly analysis: AnalysisResult | undefined;
   readonly cachedInstrumentalOutro: number;
@@ -60,6 +71,7 @@ class AnalyzedSong {
 
   constructor(song: NavidromeSong, analysis: AnalysisResult | undefined) {
     this.song = song;
+    this.versionKey = versionKey(song);
     this.analysis = analysis;
 
     const dur = song.duration ?? 240;
@@ -98,10 +110,13 @@ class AnalyzedSong {
   }
 
   // ── Core (v3.0) ─────────────────────────────────────────────────────────
-  get bpm(): number { return this.analysis?.bpm ?? 120; }
+  /** Con poca confianza, `bpm` suele venir 4/3 más rápido del real: Essentia acierta más. */
+  get bpm(): number {
+    const a = this.analysis;
+    return (a && (a.bpmConfidence ?? 1) < 0.5 && a.bpmEssentia ? a.bpmEssentia : a?.bpm) ?? 120;
+  }
   get energy(): number { return this.analysis?.energy ?? 0.5; }
-  get key(): string | undefined { return this.analysis?.key ?? undefined; }
-  get danceability(): number { return this.analysis?.danceability ?? 0.5; }
+  get camelot(): string | undefined { return this.analysis ? fp_camelot(this.analysis) : undefined; }
 
   // ── Energy profile ──────────────────────────────────────────────────────
   get energyProfile(): EnergyProfile | undefined {
@@ -161,6 +176,35 @@ class AnalyzedSong {
 // ============================================================================
 // SmartMixManager — singleton store (Svelte 5 runes)
 // ============================================================================
+
+function genresOf(song: NavidromeSong): string[] {
+  const list = song.genres?.length ? song.genres.map((g) => g.name) : song.genre ? [song.genre] : [];
+  return [...new Set(list)];
+}
+
+const plain = (text: string) =>
+  text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** «Dumbai» y «Dumbai - Live at…», o «Dracula» y «Dracula (JENNIE remix)». */
+function versionKey(song: NavidromeSong): string {
+  const title = song.title
+    .replace(/[([].*?[)\]]/g, ' ')
+    .replace(/ - .*(remaster|remix|version|edit|live|en vivo|acoustic).*/i, '');
+  return `${plain(title) || plain(song.title)}|${plain(song.artist ?? '')}`;
+}
+
+/** 0 = mismos géneros, 1 = ninguno en común. Sin géneros, ni suma ni resta. */
+function genreDistance(a: Map<string, number>, b: Map<string, number>): number {
+  if (a.size === 0 || b.size === 0) return 0.5;
+  let shared = 0;
+  let sum = 0;
+  for (const [g, w] of a) {
+    sum += w;
+    if (b.has(g)) shared += 2 * w;
+  }
+  for (const w of b.values()) sum += w;
+  return 1 - shared / sum;
+}
 
 class SmartMixManagerImpl {
   // ─── Reactive state (consumido por SmartMixButton + Detail views) ───────
@@ -303,6 +347,14 @@ class SmartMixManagerImpl {
       return [...valid, ...invalid].map((a) => a.song);
     }
 
+    const genreCount = new Map<string, number>();
+    for (const s of valid) {
+      for (const g of genresOf(s.song)) genreCount.set(g, (genreCount.get(g) ?? 0) + 1);
+    }
+    for (const s of valid) {
+      s.genres = new Map(genresOf(s.song).map((g) => [g, Math.log(1 + valid.length / genreCount.get(g)!)]));
+    }
+
     const unmixed = [...valid];
     const mixed: AnalyzedSong[] = [];
 
@@ -344,9 +396,9 @@ class SmartMixManagerImpl {
         if (forceDiversity && mixed.length >= 2) {
           const recentKeys = mixed
             .slice(-3)
-            .map((m) => camelotKey(m.key))
+            .map((m) => m.camelot)
             .filter((k): k is string => k !== undefined);
-          const candidateKey = camelotKey(unmixed[i]!.key);
+          const candidateKey = unmixed[i]!.camelot;
           if (candidateKey !== undefined && recentKeys.includes(candidateKey)) {
             score += 12;
           }
@@ -368,7 +420,7 @@ class SmartMixManagerImpl {
         ? SmartMixManagerImpl.optimizeSequence(mixed)
         : mixed;
 
-    return [...optimized, ...invalid].map((a) => a.song);
+    return [...SmartMixManagerImpl.separateVersions(optimized), ...invalid].map((a) => a.song);
   }
 
   // ──────────────────────────────────────────────────────────────────────
@@ -392,9 +444,6 @@ class SmartMixManagerImpl {
       // Moderate energy
       if (song.energy < 0.45) score += 4;
       if (song.energy > 0.85) score -= 25;
-
-      // Moderate danceability
-      if (song.danceability >= 0.35 && song.danceability <= 0.7) score += 3;
 
       // Energy profile: gentle intro that builds.
       const profile = song.energyProfile;
@@ -471,9 +520,6 @@ class SmartMixManagerImpl {
       // Bonus extra si BPM en zona absoluta de cool-down (70-100 bpm).
       if (bpm >= 70 && bpm <= 100) score += 4;
 
-      // Low danceability is fine for closing.
-      if (song.danceability < 0.5) score += 3;
-
       // Good outro (energy fades out).
       const profile = song.energyProfile;
       if (profile) {
@@ -534,8 +580,8 @@ class SmartMixManagerImpl {
     const energyB = b.energy;
 
     // ── 1. Key penalty — delegates to dj-helpers ─────────────────────────
-    const camA = camelotKey(a.key);
-    const camB = camelotKey(b.key);
+    const camA = a.camelot;
+    const camB = b.camelot;
     const harmonic = harmonicPenalty(camA, camB);
     let keyPenalty: number;
     switch (harmonic.compatibility) {
@@ -554,7 +600,7 @@ class SmartMixManagerImpl {
     if (history.length >= 3 && camB) {
       const recentKeys = history
         .slice(-3)
-        .map((h) => camelotKey(h.key))
+        .map((h) => h.camelot)
         .filter((k): k is string => k !== undefined);
       if (recentKeys.filter((k) => k === camB).length >= 2) keyFatiguePenalty = 8;
     }
@@ -562,12 +608,7 @@ class SmartMixManagerImpl {
     // ── 2. BPM penalty — confidence-gated, Essentia cross-validated ──────
     const harmonicB = harmonicBPM(bpmA, bpmB);
     const bpmDiff = Math.abs(bpmA - harmonicB);
-    let bpmPenalty = Math.pow(bpmDiff, 1.7) / 8; // Stronger penalty for large BPM gaps (>30bpm)
-
-    const minConf = Math.min(a.bpmConfidence, b.bpmConfidence);
-    if (minConf < 0.5) bpmPenalty *= minConf / 0.5;
-    if (a.bpmEssentia != null && Math.abs(a.bpmEssentia - bpmA) / bpmA > 0.1) bpmPenalty *= 0.7;
-    if (b.bpmEssentia != null && Math.abs(b.bpmEssentia - bpmB) / bpmB > 0.1) bpmPenalty *= 0.7;
+    const bpmPenalty = Math.pow(bpmDiff, 1.7) / 8; // Stronger penalty for large BPM gaps (>30bpm)
 
     // ── 3. Energy penalty (low-energy floor recalibrado 2026-05-09) ──────
     const energyDiff = Math.abs(energyA - energyB);
@@ -648,8 +689,9 @@ class SmartMixManagerImpl {
       if (idx !== -1) artistPenalty = Math.max(0, 6 - idx * 2);
     }
 
-    // ── 6. Danceability penalty ──────────────────────────────────────────
-    const dancePenalty = Math.pow(Math.abs(a.danceability - b.danceability), 2) * 15;
+    // ── 6. Genre penalty ─────────────────────────────────────────────────
+    // El mismo artista siempre comparte géneros: que eso no lo premie.
+    const genrePenalty = a.song.artist === b.song.artist ? 1 : genreDistance(a.genres, b.genres);
 
     // ── 7. BPM arc penalty ───────────────────────────────────────────────
     let bpmArcPenalty = 0;
@@ -675,7 +717,6 @@ class SmartMixManagerImpl {
     // ── 8. Style affinity bonus (recalibrado 2026-05-09) ─────────────────
     const bpmAffinity = Math.max(0, 1.0 - Math.abs(bpmA - harmonicB) / 30.0);
     const energyAffinity = Math.max(0, 1.0 - Math.abs(energyA - energyB) / 0.6);
-    const danceAffinity = Math.max(0, 1.0 - Math.abs(a.danceability - b.danceability) / 0.5);
     let harmonicAffinity: number;
     switch (harmonic.compatibility) {
       case HarmonicCompatibility.Compatible: harmonicAffinity = 0.6; break;
@@ -684,18 +725,18 @@ class SmartMixManagerImpl {
       case HarmonicCompatibility.Clash:      harmonicAffinity = 0.1; break;
     }
     const styleAffinity =
-      bpmAffinity * 0.35 + energyAffinity * 0.25 + harmonicAffinity * 0.25 + danceAffinity * 0.15;
+      bpmAffinity * 0.45 + energyAffinity * 0.35 + harmonicAffinity * 0.2;
     const affinityBonus = -styleAffinity * 7;
 
     // ── Weighted sum ─────────────────────────────────────────────────────
     return (
-      keyPenalty * 3.5 +
+      keyPenalty * KEY_WEIGHT +
       bpmPenalty * 2.0 +
       energyPenalty * 1.2 +
       transitionPenalty * 2.0 +
       artistPenalty * 1.5 +
       keyFatiguePenalty +
-      dancePenalty * 0.8 +
+      genrePenalty * GENRE_WEIGHT +
       bpmArcPenalty +
       affinityBonus
     );
@@ -819,6 +860,39 @@ class SmartMixManagerImpl {
         }
       }
       passes += 1;
+    }
+    return result;
+  }
+
+  /** Lleva cada versión demasiado cercana de un tema al hueco que menos estropee el orden. */
+  private static separateVersions(songs: AnalyzedSong[]): AnalyzedSong[] {
+    const result = [...songs];
+    const cost = SmartMixManagerImpl.pairCost;
+    const isClose = (song: AnalyzedSong, at: number) =>
+      result.some((s, k) => s !== song && s.versionKey === song.versionKey && Math.abs(k - at) <= VERSION_GAP);
+
+    // La primera y la última no se mueven.
+    for (const song of songs.slice(1, -1)) {
+      const from = result.indexOf(song);
+      if (!isClose(song, from)) continue;
+      result.splice(from, 1);
+      let best = from;
+      let bestCost = Number.POSITIVE_INFINITY;
+      for (let at = 1; at < result.length; at++) {
+        // Lo que va detrás del hueco se desplaza uno: se mide como quedaría.
+        const crowded = result.some(
+          (s, k) => s.versionKey === song.versionKey && Math.abs((k < at ? k : k + 1) - at) <= VERSION_GAP
+        );
+        if (crowded) continue;
+        const before = result[at - 1]!;
+        const after = result[at]!;
+        const added = cost(before, song) + cost(song, after) - cost(before, after);
+        if (added < bestCost) {
+          bestCost = added;
+          best = at;
+        }
+      }
+      result.splice(best, 0, song);
     }
     return result;
   }
