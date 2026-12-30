@@ -14,6 +14,9 @@
     /** Variante visual del SeeAllCard. 'round' = artistas; 'wide' = slots
         apaisados (GenreCard 168:100). */
     seeAllShape?: 'square' | 'round' | 'wide';
+    /** Para listas que cambian solas: entra la tarjeta nueva y las demás se
+        desplazan, en vez de repintarse todas. */
+    getKey?: (item: T) => string;
     item: Snippet<[T]>;
   };
 
@@ -24,6 +27,7 @@
     seeAllHref,
     itemMinWidth = 180,
     seeAllShape = 'square',
+    getKey,
     item
   }: Props = $props();
 
@@ -80,7 +84,7 @@
     class="track"
     style:--col-count={visibleCount}
   >
-    {#each itemsToShow as it, i}
+    {#each itemsToShow as it, i (getKey ? getKey(it) : i)}
       <!-- card-slot: wrapper para aplicar la entry animation con stagger.
            Cada slot recibe su índice como --card-i; el delay se calcula en
            CSS: i × --card-entry-stagger. La pure-CSS aproach evita JS en

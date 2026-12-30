@@ -9,6 +9,7 @@
   import PlaylistCard from '$components/shared/PlaylistCard.svelte';
   import ArtistCard from '$components/shared/ArtistCard.svelte';
   import * as nav from '$services/NavidromeService';
+  import { NEWEST_ALBUMS_REFRESH } from '$services/newest-albums';
   import { getDailyMixes } from '$services/dailyMixes';
   import { getSmartPlaylists } from '$services/smartPlaylists';
   import {
@@ -107,7 +108,8 @@
         ? nav.getRecentReleases(6, HOME_SIZE)
         : nav.getAlbumList2(albumListType, HOME_SIZE),
     enabled: credentials.isConfigured && kind === 'album',
-    staleTime: type === 'new-releases' ? 60 * 60 * 1000 : 0
+    staleTime: type === 'new-releases' ? 60 * 60 * 1000 : 0,
+    ...(albumListType === 'newest' ? NEWEST_ALBUMS_REFRESH : {})
   }));
 
   // ============================================================================
@@ -133,6 +135,8 @@
   type PageState = {
     forType: LibraryType;
     extra: NavidromeAlbum[];
+    /** Hasta dónde se ha pedido. */
+    end: number;
     loading: boolean;
     exhausted: boolean;
     error: boolean;
@@ -140,6 +144,7 @@
   const emptyPage = (t: LibraryType): PageState => ({
     forType: t,
     extra: [],
+    end: 0,
     loading: false,
     exhausted: false,
     error: false
@@ -174,15 +179,18 @@
       return;
     }
     pageState = { ...base, loading: true, error: false };
-    // Offset = lo ya pedido (primera página + extras crudos), no lo
-    // deduplicado, para no volver a pedir la misma ventana.
-    const offset = albumsQ.data.length + base.extra.length;
+    // Lo ya pedido, no lo deduplicado, para no repetir la misma ventana; salvo
+    // que hayan entrado álbumes nuevos por delante, que la desplazan.
+    const offset = Math.max(albums.length, base.end);
+    // La primera página se renueva sola: lo que salga de ella se conserva aquí.
+    const shown = albums;
     try {
       const page = await nav.getAlbumList2(albumListType, PAGE_SIZE, offset);
       if (requestedType !== type) return; // la vista cambió de tipo
       pageState = {
         ...pageState,
-        extra: [...base.extra, ...page],
+        extra: [...shown, ...page],
+        end: offset + PAGE_SIZE,
         loading: false,
         exhausted: page.length < PAGE_SIZE
       };

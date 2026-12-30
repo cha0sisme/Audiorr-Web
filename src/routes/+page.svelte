@@ -10,6 +10,7 @@
   import GenreCard from '$components/shared/GenreCard.svelte';
   import RewindHomeCard from '$components/home/RewindHomeCard.svelte';
   import * as nav from '$services/NavidromeService';
+  import { NEWEST_ALBUMS_REFRESH } from '$services/newest-albums';
   import * as stats from '$services/stats';
   import { getRewindManifest, isRewindSeason, rewindQueryKey } from '$services/rewind';
   import { getDailyMixes, getPlaylistCoverUrl } from '$services/dailyMixes';
@@ -55,7 +56,8 @@
   const newestAlbums = createQuery(() => ({
     queryKey: ['albumList2', 'newest'],
     queryFn: () => nav.getAlbumList2('newest', 30),
-    enabled: credentials.isConfigured
+    enabled: credentials.isConfigured,
+    ...NEWEST_ALBUMS_REFRESH
   }));
 
   const randomAlbums = createQuery(() => ({
@@ -514,6 +516,7 @@
   <HorizontalScrollSection
     title="Últimos álbumes añadidos"
     items={newestAlbums.data ?? []}
+    getKey={(a) => a.id}
     seeAllHref="/library/recent"
   >
     {#snippet item(a)}
