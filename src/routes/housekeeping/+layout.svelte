@@ -2,8 +2,8 @@
   /**
    * Layout del panel de admin (`/housekeeping`) — shell con sidebar.
    *
-   * Navegación primaria en sidebar de 5 secciones (Resumen / Curaduría /
-   * Contenido / Personas / Diagnóstico). La reagrupación es solo VISUAL: las
+   * Navegación primaria en sidebar (Dashboard / Biblioteca / Curaduría /
+   * Contenido / Personas / Bots / Diagnóstico). La reagrupación es solo VISUAL: las
    * rutas físicas siguen donde estaban; el sidebar y los sub-tabs de
    * Curaduría navegan a ellas. Sin mover archivos ni redirects.
    *
@@ -27,9 +27,10 @@
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import { createQuery } from '@tanstack/svelte-query';
-  import { House, ChartBar, FilmReel, Layout, Waveform, Users, ArrowsClockwise } from 'phosphor-svelte';
+  import { House, ChartBar, FilmReel, Layout, Waveform, Users, GearSix, ArrowsClockwise } from 'phosphor-svelte';
   import { credentials } from '$stores/credentials.svelte';
   import * as nav from '$services/NavidromeService';
+  import { fixTotalsQuery } from '$components/housekeeping/bots/bots.svelte';
 
   let { children } = $props();
 
@@ -68,6 +69,7 @@
     { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'generos', 'tendencias', 'playlists'] },
     { id: 'contenido',   label: 'Contenido',   href: '/housekeeping/contenido',   Icon: FilmReel,  match: ['contenido'] },
     { id: 'personas',    label: 'Personas',    href: '/housekeeping/usuarios',    Icon: Users,     match: ['usuarios'] },
+    { id: 'bots',        label: 'Bots',        href: '/housekeeping/bots',        Icon: GearSix,   match: ['bots'] },
     { id: 'diagnostico', label: 'Diagnóstico', href: '/housekeeping/diagnostics', Icon: Waveform,  match: ['diagnostics'] }
   ];
 
@@ -109,6 +111,20 @@
   const currentSeg = $derived(page.url.pathname.split('/')[2] ?? 'dashboard');
   const activeSection = $derived(SECTIONS.find((s) => s.match.includes(currentSeg))?.id ?? 'dashboard');
   const inCuraduria = $derived(activeSection === 'curaduria');
+
+  // Sub-tabs de Bots: aquí las distingue el tercer segmento de la ruta.
+  const inBots = $derived(activeSection === 'bots');
+  const botsSeg = $derived(page.url.pathname.split('/')[3] ?? '');
+  const fixTotalsQ = createQuery(() => ({ ...fixTotalsQuery(), enabled: inBots && isAdmin }));
+  const toReview = $derived.by(() => {
+    const t = fixTotalsQ.data?.totals;
+    return t ? t.feat + t.split + t.name : 0;
+  });
+  const BOT_TABS: SubTab[] = $derived([
+    { label: 'Estado', href: '/housekeeping/bots', seg: '' },
+    { label: 'Registro', href: '/housekeeping/bots/registro', seg: 'registro' },
+    { label: toReview > 0 ? `Artistas · ${toReview}` : 'Artistas', href: '/housekeeping/bots/artistas', seg: 'artistas' }
+  ]);
 
   /** Donde las pestañas no caben (móvil), trae a la vista la activa. */
   function revealActive(cluster: HTMLElement, _seg: string) {
@@ -186,6 +202,7 @@
             class:active={activeSection === section.id}
             href={section.href}
             aria-current={activeSection === section.id ? 'page' : undefined}
+            aria-label={section.label}
             data-sveltekit-preload-data="hover"
           >
             <section.Icon size={17} weight={activeSection === section.id ? 'fill' : 'regular'} />
@@ -244,6 +261,22 @@
               </div>
             </div>
           {/each}
+        </nav>
+      {:else if inBots}
+        <nav class="hk-subtabs" aria-label="Secciones de Bots">
+          <div class="hk-subtab-cluster" use:revealActive={botsSeg}>
+            {#each BOT_TABS as tab (tab.seg)}
+              <a
+                class="hk-subtab"
+                class:active={botsSeg === tab.seg}
+                href={tab.href}
+                aria-current={botsSeg === tab.seg ? 'page' : undefined}
+                data-sveltekit-preload-data="hover"
+              >
+                {tab.label}
+              </a>
+            {/each}
+          </div>
         </nav>
       {/if}
 

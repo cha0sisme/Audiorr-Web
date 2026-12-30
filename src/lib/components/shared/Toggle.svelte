@@ -2,6 +2,8 @@
   type Props = {
     checked: boolean;
     label?: string;
+    /** Nombre accesible cuando no hay `label` a la vista. */
+    ariaLabel?: string;
     description?: string;
     disabled?: boolean;
     onchange?: (checked: boolean) => void;
@@ -10,6 +12,7 @@
   let {
     checked = $bindable(),
     label,
+    ariaLabel,
     description,
     disabled = false,
     onchange
@@ -34,7 +37,7 @@
     type="button"
     role="switch"
     aria-checked={checked}
-    aria-label={label ?? 'Toggle'}
+    aria-label={label ?? ariaLabel ?? 'Toggle'}
     {disabled}
     class="track"
     data-on={checked || undefined}

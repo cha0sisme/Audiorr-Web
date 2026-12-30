@@ -154,6 +154,7 @@ describe('tendencias', () => {
   it('explica por qué no arranca el bot', () => {
     expect(botRunRefusal('outside_window', '08:00')).toContain('08:00');
     expect(botRunRefusal('otra_cosa')).toContain('no ha podido');
+    expect(botRunRefusal('other_bot_running:explicit')).toContain('de uno en uno');
   });
 });
 

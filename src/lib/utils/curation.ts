@@ -79,6 +79,7 @@ export function troubledSources(sources: readonly TrendSource[]) {
 
 /** Por qué el bot no ha arrancado (409 de `/run`). */
 export function botRunRefusal(reason: string | null, windowStart?: string): string {
+  if (reason?.startsWith('other_bot_running')) return 'Está trabajando otro bot, y van de uno en uno. Prueba dentro de un rato.';
   switch (reason) {
     case 'outside_window':
       return windowStart ? `Empezará sola a partir de las ${windowStart}.` : 'Empezará sola en su horario.';
@@ -87,7 +88,7 @@ export function botRunRefusal(reason: string | null, windowStart?: string): stri
     case 'already_captured_today':
       return 'La captura de hoy ya está hecha.';
     case 'kill_all':
-      return 'Todos los bots están en pausa. Reanúdalos en el backend.';
+      return 'El freno general está puesto. Se quita en Bots.';
     case 'disabled':
       return 'La captura diaria está apagada.';
     default:

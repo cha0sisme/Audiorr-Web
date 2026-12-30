@@ -3,18 +3,13 @@
  *
  * Todo cuelga de `/api/admin/curation` (Bearer + rol admin), salvo el bot de
  * captura diaria, que es uno más de `/api/admin/bots`.
- *
- * No usa `backendService.get/post` porque aquí el cuerpo del error importa:
- * trae el motivo (`{ error, code? }`) que hay que enseñar, y un 404 con cuerpo
- * JSON («canción no encontrada») no es lo mismo que un 404 pelado (backend sin
- * esta versión desplegada).
  */
-import type { z } from 'zod';
-import { backendService } from './BackendService.svelte';
+import { adminRequest as request } from './admin-request';
+import { commandBot, getBots, patchBot } from './bots';
+import type { BotStatus } from '$types/bots';
 import {
   AlbumIdeasSchema,
   ApprovalResponseSchema,
-  BotsResponseSchema,
   GenreAcceptSchema,
   GenreHistorySchema,
   GenrePageSchema,
@@ -32,7 +27,6 @@ import {
   UndoResponseSchema,
   type AlbumIdeas,
   type ApprovalResponse,
-  type BotStatus,
   type CurationDecision,
   type GenreAccept,
   type GenreHistory,
@@ -53,44 +47,7 @@ import {
 } from '$types/curation';
 
 const BASE = '/api/admin/curation';
-const BOTS = '/api/admin/bots';
 const TRENDS_BOT = 'trends';
-
-export class CurationApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    /** `code` del cuerpo (o `reason` en los 409 del bot). */
-    public code: string | null,
-    /** 404 sin cuerpo JSON: la ruta no existe en el backend desplegado. */
-    public notDeployed: boolean
-  ) {
-    super(message);
-    this.name = 'CurationApiError';
-  }
-}
-
-async function request<S extends z.ZodType>(
-  method: 'GET' | 'POST' | 'PATCH',
-  path: string,
-  schema: S,
-  body?: unknown
-): Promise<z.output<S>> {
-  const res = await backendService.authedFetch(path, {
-    method,
-    ...(body === undefined
-      ? {}
-      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  });
-  const json: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const b = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
-    const message = typeof b.error === 'string' ? b.error : `El backend respondió ${res.status}`;
-    const code = typeof b.code === 'string' ? b.code : typeof b.reason === 'string' ? b.reason : null;
-    throw new CurationApiError(res.status, message, code, res.status === 404 && json === null);
-  }
-  return schema.parse(json);
-}
 
 // ── Tendencias y recomendaciones ───────────────────────────────────────────
 
@@ -213,17 +170,17 @@ export type TrendsBot = BotStatus & { killAll: boolean };
 
 /** null = el backend no conoce el bot. */
 export async function getTrendsBot(): Promise<TrendsBot | null> {
-  const { killAll, bots } = await request('GET', BOTS, BotsResponseSchema);
+  const { killAll, bots } = await getBots();
   const bot = bots.find((b) => b.id === TRENDS_BOT);
   return bot ? { ...bot, killAll } : null;
 }
 
 export async function enableTrendsBot(): Promise<void> {
-  await request('PATCH', `${BOTS}/${TRENDS_BOT}`, OkSchema, { enabled: true });
+  await patchBot(TRENDS_BOT, { enabled: true });
 }
 
 /** Lanza una captura en segundo plano. 409 si no puede arrancar ahora: el
-    motivo llega en `CurationApiError.code`. */
+    motivo llega en `AdminApiError.code`. */
 export async function runTrendsBot(): Promise<void> {
-  await request('POST', `${BOTS}/${TRENDS_BOT}/run`, OkSchema);
+  await commandBot(TRENDS_BOT, 'run');
 }

@@ -7,7 +7,8 @@
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import Button from '$components/shared/Button.svelte';
   import AdminStatusPill from '$components/housekeeping/AdminStatusPill.svelte';
-  import { CurationApiError, enableTrendsBot, getTrendsBot, runTrendsBot } from '$services/curation';
+  import { AdminApiError } from '$services/admin-request';
+  import { enableTrendsBot, getTrendsBot, runTrendsBot } from '$services/curation';
   import { botRunRefusal, formatDay } from '$utils/curation';
   import { toasts } from '$stores/toasts.svelte';
   import { CURATION_KEYS } from './decisions.svelte';
@@ -52,7 +53,7 @@
       }
       await runTrendsBot();
     } catch (err) {
-      const refused = err instanceof CurationApiError && err.status === 409;
+      const refused = err instanceof AdminApiError && err.status === 409;
       const detail = refused
         ? botRunRefusal(err.code, bot?.config.activeWindow?.start)
         : err instanceof Error

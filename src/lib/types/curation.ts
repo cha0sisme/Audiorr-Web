@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
 /**
- * Contratos de `/api/admin/curation` y del bot de captura
- * (`/api/admin/bots`, id `trends`). Alimentan Housekeeping › Curaduría ›
- * Música: Recomendaciones, Selección y Tendencias.
+ * Contratos de `/api/admin/curation`. Alimentan Housekeeping › Curaduría ›
+ * Música. El bot de captura (`trends`) está en `types/bots`.
  */
 
 export const CurationDecisionSchema = z.enum(['pending', 'dismissed', 'owned']);
@@ -202,30 +201,6 @@ export const HistoryResponseSchema = z.object({ items: z.array(HistoryBatchSchem
 export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
 
 export const OkSchema = z.object({ ok: z.boolean() });
-
-// ── Bot de captura ─────────────────────────────────────────────────────────
-export const BotStatusSchema = z.object({
-  id: z.string(),
-  state: z.enum(['idle', 'running', 'paused', 'degraded']),
-  config: z.object({
-    enabled: z.boolean(),
-    activeWindow: z.object({ start: z.string(), end: z.string(), tz: z.string() }).optional()
-  }),
-  lastRun: z
-    .object({
-      startedAt: z.string().nullable(),
-      finishedAt: z.string().nullable(),
-      errors: z.number()
-    })
-    .nullable()
-});
-export type BotStatus = z.infer<typeof BotStatusSchema>;
-
-export const BotsResponseSchema = z.object({
-  /** Interruptor maestro: con él activo no corre ningún bot. */
-  killAll: z.boolean(),
-  bots: z.array(BotStatusSchema)
-});
 
 // ── GET /playlists ─────────────────────────────────────────────────────────
 export const PlaylistIdeaSchema = z.object({
