@@ -41,6 +41,14 @@
         onchange={(v) => (audioSettings.useReplayGain = v)}
       />
     </div>
+    <div class="row">
+      <Toggle
+        checked={audioSettings.serverTransitions}
+        label="Transiciones nuevas (en pruebas)"
+        description="En SmartMix, cada canción acaba con su final y la siguiente entra desde el principio, con un efecto de salida. Si algo falla, se usan las de siempre."
+        onchange={(v) => (audioSettings.serverTransitions = v)}
+      />
+    </div>
   </section>
 
   <!-- ============================================ Seguridad / sesiones -->

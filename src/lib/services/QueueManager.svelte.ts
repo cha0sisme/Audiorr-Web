@@ -32,7 +32,7 @@ import {
 import type { NavidromeSong } from '$types/navidrome';
 import { NavidromeItemArtistSchema } from '$types/navidrome';
 import type { SongListItem } from '$utils/navidrome-mappers';
-import { getCoverArtUrl, songReplayGainMultiplier } from '$services/NavidromeService';
+import { getCoverArtUrl, getStreamUrl, songReplayGainMultiplier } from '$services/NavidromeService';
 import { credentials } from '$stores/credentials.svelte';
 import {
   getLastPlayback,
@@ -41,6 +41,8 @@ import {
   type LastPlaybackPayload
 } from '$services/lastPlayback';
 import type { LastPlaybackQueueItem } from '$types/backend';
+import { audioSettings } from '$stores/audio-settings.svelte';
+import { TransitionRunner } from '$services/transition-runner';
 
 // ============================================================================
 // Types
@@ -79,6 +81,12 @@ const BACKEND_SAVE_DEBOUNCE_MS = 2000;
 // ============================================================================
 // Helpers (pure)
 // ============================================================================
+
+/** Ganancia con la que suena una canción, la misma que aplica `player.load()`. */
+function playbackGain(song: PersistableSong): number {
+  if (!audioSettings.useReplayGain) return 1;
+  return song.replayGainMultiplier ?? songReplayGainMultiplier({});
+}
 
 export function navidromeSongToPersistable(s: NavidromeSong): PersistableSong {
   return {
@@ -252,6 +260,31 @@ class QueueManager {
       una posicion ya superada). Mirror del patron iOS de re-calculo
       continuo del trigger tras cada seek. */
   private djPrepToken = 0;
+  /** Transiciones decididas por el backend (ajuste en pruebas). Mientras se
+      encarga de una unión, el algoritmo local no prepara la suya. */
+  private readonly transitions = new TransitionRunner<PersistableSong>({
+    fetch: async (from, to, recent) => {
+      const { fetchTransition } = await import('$services/TransitionService');
+      const song = (s: PersistableSong) => ({ id: s.id, gainDb: 20 * Math.log10(playbackGain(s)) });
+      return fetchTransition(song(from), song(to), recent);
+    },
+    preload: (song) => {
+      void import('$lib/audio/AudioEngine.svelte').then(({ audioEngine }) => {
+        const url = getStreamUrl(song.id);
+        if (url) audioEngine.prepareNext(url, { replayGainLinear: playbackGain(song) });
+      });
+    },
+    run: async (transition) => {
+      const { audioEngine } = await import('$lib/audio/AudioEngine.svelte');
+      this.djCrossfadeFiring = true;
+      const reached = await audioEngine.runTransition(transition).catch((err) => {
+        this.djCrossfadeFiring = false;
+        throw err;
+      });
+      if (!reached) this.djCrossfadeFiring = false;
+      return reached;
+    }
+  });
   /** Si true, los próximos save al backend se suprimen — usado durante el
       restore para evitar el loop "lo que acabamos de leer del backend lo
       volvemos a escribir". El flag se limpia tras el primer save real
@@ -416,6 +449,7 @@ class QueueManager {
   private resetDjCrossfadePrep(): void {
     this.preparedCrossfade = undefined;
     this.djCrossfadeFiring = false;
+    this.transitions.reset();
   }
 
   /**
@@ -934,7 +968,7 @@ class QueueManager {
     // Mirror iOS: el algoritmo DJ solo se invoca cuando playbackMode==='dj'
     // (activado via SmartMix button). En modo normal, el engine deja que
     // la pista termine y `onSongFinished` → `next()` hace el avance simple.
-    if (this.playbackMode === 'dj' && _duration > 0) {
+    if (this.playbackMode === 'dj' && _duration > 0 && !this.serverTransitionActive(_currentTime, _duration)) {
       // Prepara con generoso lead (35 s antes del final) para que la
       // fetch de análisis backend de A y B termine antes del trigger.
       const PREPARE_LEAD = 35;
@@ -960,6 +994,19 @@ class QueueManager {
         void this.triggerDjCrossfade();
       }
     }
+  }
+
+  /** true si el backend se encarga de pasar a la siguiente canción. */
+  private serverTransitionActive(time: number, duration: number): boolean {
+    if (this.transitions.running) return true;
+    if (!audioSettings.serverTransitions) return false;
+    // El algoritmo local ya está con esta unión (el ajuste se activó tarde).
+    if (this.djPreparing || this.preparedCrossfade !== undefined) return false;
+    const nextIdx = this.peekNextIndex();
+    const next = nextIdx === null ? undefined : this.queue[nextIdx];
+    const current = this.currentSong;
+    if (current === null || next === undefined) return false;
+    return this.transitions.update(current, next, time, duration);
   }
 
   /**
@@ -1186,7 +1233,10 @@ class QueueManager {
     // búsqueda por id SOLO si hay drift. Así el caso normal y `repeat='all'`
     // (wrap a 0) quedan idénticos, y los tracks duplicados no rompen el caso
     // feliz (solo se buscan en el path de error, ya degradado).
-    const prepared = this.preparedCrossfade;
+    const prepared =
+      this.transitions.nextSongId !== null
+        ? { nextSongId: this.transitions.nextSongId }
+        : this.preparedCrossfade;
     const expectedIdx = this.peekNextIndex();
     let targetIdx = expectedIdx;
     if (
@@ -1238,6 +1288,7 @@ class QueueManager {
     }
     this.djCrossfadeFiring = false;
     this.preparedCrossfade = undefined;
+    this.transitions.reset();
   }
 
   // ==========================================================================

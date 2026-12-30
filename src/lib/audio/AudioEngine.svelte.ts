@@ -27,6 +27,8 @@ import {
   type BiquadCoefficients
 } from '$lib/audio/BiquadCoefficients';
 import type { CrossfadeResult } from '$lib/audio/dj-types';
+import { TransitionPlayer } from '$lib/audio/transition-player';
+import type { Transition } from '$services/TransitionService';
 
 // Vite resuelve esta URL al asset publicado del worklet — funciona en dev y build.
 import workletUrl from '$lib/audio/worklets/biquad-processor.js?url';
@@ -163,6 +165,10 @@ class AudioEngine {
   // el token y abortan silenciosamente si ya hay otra llamada más nueva.
   private loadTokenA = 0;
   private loadTokenB = 0;
+  /** Última transición del backend. Se conserva tras el relevo: la cola de su
+      efecto sigue sonando sobre la canción nueva. */
+  private transition: TransitionPlayer | null = null;
+  private cancelTransition: (() => void) | null = null;
 
   // ----------------------------------------------------------------------
   // Event API
@@ -283,6 +289,7 @@ class AudioEngine {
     const chain = this.chainA;
     if (!chain) throw new Error('chainA missing');
 
+    this.dropTransition();
     this.endedHandled = false;
     this.isCrossfading = false;
 
@@ -340,6 +347,9 @@ class AudioEngine {
 
   pause(): void {
     if (!this.chainA) return;
+    // A mitad de una transición: si B ya suena, la pausa se queda en B; si no, en A.
+    if (this.cancelTransition && this.transition?.entered) this.transition.finishNow();
+    else this.dropTransition();
     this.chainA.audio.pause();
     this.isPlaying = false;
     this.stopProgressTimer();
@@ -364,6 +374,7 @@ class AudioEngine {
   }
 
   stop(): void {
+    this.dropTransition();
     if (this.chainA) {
       this.chainA.audio.pause();
       this.chainA.audio.removeAttribute('src');
@@ -582,6 +593,80 @@ class AudioEngine {
       runtime.setSampleRate(this.getSampleRate());
       runtime.start();
     });
+  }
+
+  /**
+   * Ejecuta una transición decidida por el backend. Requiere `prepareNext()`.
+   * Resuelve con true cuando B es la canción actual; con false si se canceló
+   * antes (pausa, salto, stop) y A sigue siendo la actual.
+   */
+  async runTransition({ plan, clip }: Transition): Promise<boolean> {
+    await this.ensureInit();
+    if (!this.ctx || !this.masterGain || !this.chainA || !this.chainB?.hasMedia) {
+      throw new Error('chain B has no media — call prepareNext() first');
+    }
+    if (this.isCrossfading || this.chainA.audio.paused) return false;
+    this.dropTransition();
+    this.isCrossfading = true;
+
+    let cancelled = false;
+    this.cancelTransition = () => (cancelled = true);
+    // Un clip ilegible no impide la transición: sale sin efecto.
+    const buffer = clip ? await this.ctx.decodeAudioData(clip.slice(0)).catch(() => null) : null;
+    if (cancelled) return false;
+    this.emit({ type: 'crossfadestart' });
+
+    const { ctx, masterGain, chainA: a, chainB: b } = this;
+    return new Promise<boolean>((resolve) => {
+      const player = new TransitionPlayer({
+        ctx,
+        output: masterGain,
+        a,
+        b,
+        plan,
+        clip: buffer,
+        setFilterA: (coeffs) => {
+          a.currentCoeffs[0] = { ...coeffs };
+          this.postCoeffs(a);
+        },
+        onDone: () => {
+          this.cancelTransition = null;
+          this.swapChainsAfterCrossfade();
+          this.isCrossfading = false;
+          this.emit({ type: 'crossfadeend', startOffset: this.currentTime });
+          resolve(true);
+        },
+        onError: (err) => {
+          // B no arranca y A ya se está yendo: que la cola avance como al acabar.
+          console.error('[AudioEngine] B no pudo empezar', err);
+          this.cancelTransition = null;
+          this.isCrossfading = false;
+          resolve(false);
+          this.endedHandled = true;
+          this.isPlaying = false;
+          this.stopProgressTimer();
+          this.emit({ type: 'ended' });
+        }
+      });
+      this.transition = player;
+      this.cancelTransition = () => {
+        player.cancel();
+        resolve(false);
+      };
+      player.start();
+    });
+  }
+
+  /** Cancela la transición en curso, si la hay, y calla la cola de la anterior. */
+  private dropTransition(): void {
+    const cancel = this.cancelTransition;
+    this.cancelTransition = null;
+    if (cancel) {
+      cancel();
+      this.isCrossfading = false;
+    }
+    this.transition?.stopClip();
+    this.transition = null;
   }
 
   /** Swap A↔B labels after a crossfade. B becomes the now-playing A;
@@ -951,6 +1036,7 @@ class AudioEngine {
   // ----------------------------------------------------------------------
 
   async dispose(): Promise<void> {
+    this.dropTransition();
     this.stopProgressTimer();
     this.listeners.clear();
     if (this.chainA) {

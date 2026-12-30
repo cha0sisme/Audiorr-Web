@@ -18,35 +18,47 @@ const USE_REPLAY_GAIN_KEY = 'audiorr_useReplayGain';
     useReplayGain = true`). */
 const DEFAULT_USE_REPLAY_GAIN = true;
 
-function loadUseReplayGain(): boolean {
-  if (!browser) return DEFAULT_USE_REPLAY_GAIN;
+/** Transiciones decididas por el backend. En pruebas: apagado por defecto. */
+const SERVER_TRANSITIONS_KEY = 'audiorr_serverTransitions';
+
+function loadFlag(key: string, fallback: boolean): boolean {
+  if (!browser) return fallback;
   try {
-    const raw = localStorage.getItem(USE_REPLAY_GAIN_KEY);
-    if (raw === null) return DEFAULT_USE_REPLAY_GAIN;
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
     return raw === 'true';
   } catch {
-    return DEFAULT_USE_REPLAY_GAIN;
+    return fallback;
   }
 }
 
-function persistUseReplayGain(v: boolean): void {
+function persistFlag(key: string, v: boolean): void {
   if (!browser) return;
   try {
-    localStorage.setItem(USE_REPLAY_GAIN_KEY, v ? 'true' : 'false');
+    localStorage.setItem(key, v ? 'true' : 'false');
   } catch {
     // private mode / quota — silencioso.
   }
 }
 
 class AudioSettingsStore {
-  private _useReplayGain = $state(loadUseReplayGain());
+  private _useReplayGain = $state(loadFlag(USE_REPLAY_GAIN_KEY, DEFAULT_USE_REPLAY_GAIN));
+  private _serverTransitions = $state(loadFlag(SERVER_TRANSITIONS_KEY, false));
 
   get useReplayGain(): boolean {
     return this._useReplayGain;
   }
   set useReplayGain(v: boolean) {
     this._useReplayGain = v;
-    persistUseReplayGain(v);
+    persistFlag(USE_REPLAY_GAIN_KEY, v);
+  }
+
+  get serverTransitions(): boolean {
+    return this._serverTransitions;
+  }
+  set serverTransitions(v: boolean) {
+    this._serverTransitions = v;
+    persistFlag(SERVER_TRANSITIONS_KEY, v);
   }
 }
 
