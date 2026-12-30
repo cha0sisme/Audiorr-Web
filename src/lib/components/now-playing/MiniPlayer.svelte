@@ -101,6 +101,32 @@
     onDevicePickerOpenChange = () => {}
   }: Props = $props();
 
+  const coverKey = $derived(songId ?? coverUrl ?? '__placeholder__');
+  /** Lo que se pinta: la portada anterior se queda hasta que la nueva está lista.
+      Sin esto el hueco quedaba vacío mientras cargaba, en cada canción. */
+  // svelte-ignore state_referenced_locally
+  let cover = $state.raw({ key: coverKey, url: coverUrl });
+  const COVER_WAIT_MS = 4000;
+  $effect(() => {
+    const next = { key: coverKey, url: coverUrl };
+    const show = () => (cover = next);
+    if (!next.url) {
+      show();
+      return;
+    }
+    const img = new Image();
+    img.src = next.url;
+    let current = true;
+    const ready = () => current && show();
+    img.decode().then(ready, ready);
+    // Con la red caída no puede quedarse la portada de otra canción.
+    const timer = setTimeout(ready, COVER_WAIT_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  });
+
   const pct = $derived(Math.max(0, Math.min(1, progress)) * 100);
   const positionSec = $derived(progress * durationSec);
   const volumePct = $derived(Math.max(0, Math.min(1, volume)) * 100);
@@ -177,10 +203,10 @@
         onclick={onExpand}
         style:view-transition-name={!compact ? 'np-cover' : undefined}
       >
-        {#key songId ?? coverUrl ?? '__placeholder__'}
+        {#key cover.key}
           <div class="cover-img-wrap" in:coverBlurIn out:coverBlurOut>
-            {#if coverUrl}
-              <img src={coverUrl} alt="" loading="lazy" decoding="async" />
+            {#if cover.url}
+              <img src={cover.url} alt="" decoding="sync" />
             {:else}
               <div class="cover-placeholder" aria-hidden="true">
                 <MusicNote size="55%" weight="regular" />
@@ -367,10 +393,10 @@
       onclick={onExpand}
       style:view-transition-name={compact ? 'np-cover' : undefined}
     >
-      {#key songId ?? coverUrl ?? '__placeholder__'}
+      {#key cover.key}
         <div class="cover-img-wrap" in:coverBlurIn out:coverBlurOut>
-          {#if coverUrl}
-            <img src={coverUrl} alt="" loading="lazy" decoding="async" />
+          {#if cover.url}
+            <img src={cover.url} alt="" decoding="sync" />
           {:else}
             <div class="cover-placeholder" aria-hidden="true">
               <MusicNote size="55%" weight="regular" />

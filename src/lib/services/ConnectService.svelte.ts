@@ -194,6 +194,9 @@ function parseRemoteSongs(arr: unknown[]): RemoteSong[] {
 /** Espera tras un rechazo del hub: 1 s, 2 s, 4 s… hasta un minuto. */
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 60_000;
+/** Lo que se conserva la vista de otros dispositivos tras un corte. El primer
+    reintento de socket.io llega entre 2,5 y 7,5 s después. */
+const DROP_GRACE_MS = 12_000;
 
 class ConnectService {
   // observable state
@@ -225,6 +228,8 @@ class ConnectService {
   private remoteSourceDeviceId: string | null = null;
   /** Watchdog 30s — si el remote no manda update, asumimos device offline. */
   private staleRemoteTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Corte en curso: si no vuelve a tiempo, se olvidan los dispositivos. */
+  private dropTimer: ReturnType<typeof setTimeout> | null = null;
   /** Throttle del broadcast progress-only — emitimos máximo 1Hz. */
   private lastBroadcastTime = 0;
   /** Listener de cambios de red (online/offline). */
@@ -318,6 +323,7 @@ class ConnectService {
     this.remoteSourceDeviceId = null;
 
     player.isRemote = false;
+    player.isPlaying = audioEngine.isPlaying;
     player.remoteDeviceName = null;
     player.subtitle = null;
 
@@ -538,15 +544,11 @@ class ConnectService {
     });
 
     socket.on('disconnect', (reason) => {
-      const wasShowingRemote = player.isRemote;
       this.hubConnected = false;
-      this.remoteSourceDeviceId = null;
-      this.connectedDevices = [];
-      this.lanDevices = [];
-      this.clearStaleRemoteTimer();
-
-      if (wasShowingRemote) this.restoreAfterRemoteDisconnect();
-
+      // Casi todos los cortes duran segundos. Vaciarlo todo al momento hacía
+      // parpadear el reproductor en cada uno.
+      this.clearDropTimer();
+      this.dropTimer = setTimeout(() => this.forgetDevices(), DROP_GRACE_MS);
       console.log(`[Connect] Desconectado: ${reason}`);
     });
 
@@ -554,6 +556,7 @@ class ConnectService {
 
     socket.on('devices_list', (devices: unknown) => {
       if (!Array.isArray(devices)) return;
+      this.clearDropTimer();
       const parsed: ConnectDevice[] = [];
       for (const d of devices) {
         if (!d || typeof d !== 'object') continue;
@@ -863,10 +866,27 @@ class ConnectService {
     }
   }
 
+  private clearDropTimer(): void {
+    if (this.dropTimer) clearTimeout(this.dropTimer);
+    this.dropTimer = null;
+  }
+
+  private forgetDevices(): void {
+    this.clearDropTimer();
+    this.clearStaleRemoteTimer();
+    this.remoteSourceDeviceId = null;
+    this.connectedDevices = [];
+    this.lanDevices = [];
+    if (player.isRemote) this.restoreAfterRemoteDisconnect();
+  }
+
   private restoreAfterRemoteDisconnect(): void {
     this.clearStaleRemoteTimer();
 
     player.isRemote = false;
+    // Lo que sonaba era el otro. Si se quedara en «sonando», el estado remoto se
+    // descartaría al volver, como si hubiera reproducción local.
+    player.isPlaying = audioEngine.isPlaying;
     player.remoteDeviceName = null;
     player.subtitle = null;
 
@@ -975,6 +995,7 @@ class ConnectService {
 
   private tearDown(): void {
     this.clearStaleRemoteTimer();
+    this.clearDropTimer();
     this.clearRetryTimer();
     this.handshake++; // un handshake a medias ya no debe responder
     this.rejectedToken = undefined;

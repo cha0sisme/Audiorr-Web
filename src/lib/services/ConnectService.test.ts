@@ -32,6 +32,9 @@ class FakeSocket {
     this.connected = true;
     this.handlers.get('connect')?.();
   }
+  receive(event: string, data: unknown) {
+    this.handlers.get(event)?.(data);
+  }
   drop() {
     this.connected = false;
     this.handlers.get('disconnect')?.('transport close');
@@ -53,8 +56,8 @@ vi.mock('socket.io-client', () => ({
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
-vi.mock('$lib/audio/AudioEngine.svelte', () => ({ audioEngine: {} }));
-vi.mock('$stores/player.svelte', () => ({ player: { isRemote: false } }));
+vi.mock('$lib/audio/AudioEngine.svelte', () => ({ audioEngine: { isPlaying: false } }));
+vi.mock('$stores/player.svelte', () => ({ player: { isRemote: false, isPlaying: false } }));
 
 const HOUR = 3_600_000;
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -149,5 +152,46 @@ describe('reconexión con el hub', () => {
     socket.reject();
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(socket.active).toBe(false);
+  });
+});
+
+describe('cortes de la conexión', () => {
+  const phone = { id: 'phone', name: 'iPhone', type: 'hybrid' };
+  const playing = { deviceId: 'phone', trackId: 's1', playing: true, position: 3, metadata: { title: 'Una', duration: 60 } };
+
+  async function watchingPhone() {
+    const { connectService, socket } = await setup();
+    const { player } = await import('$stores/player.svelte');
+    vi.doMock('$services/QueueManager.svelte', () => ({ queueManager: { restoreLastPlayback: vi.fn() } }));
+    socket.accept();
+    socket.receive('devices_list', [phone]);
+    socket.receive('playback_state_update', playing);
+    expect(player).toMatchObject({ isRemote: true, isPlaying: true });
+    return { connectService, socket, player };
+  }
+
+  it('un corte breve no cambia lo que se ve', async () => {
+    const { connectService, socket, player } = await watchingPhone();
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(7500);
+    expect(connectService.connectedDevices).toHaveLength(1);
+    expect(player.isRemote).toBe(true);
+    socket.accept();
+    socket.receive('devices_list', [phone]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(connectService.connectedDevices).toHaveLength(1);
+  });
+
+  it('si no vuelve, suelta el remoto y deja de decir que suena', async () => {
+    const { connectService, socket, player } = await watchingPhone();
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(connectService.connectedDevices).toHaveLength(0);
+    expect(player).toMatchObject({ isRemote: false, isPlaying: false });
+    // Y al volver se engancha otra vez.
+    socket.accept();
+    socket.receive('devices_list', [phone]);
+    socket.receive('playback_state_update', playing);
+    expect(player.isRemote).toBe(true);
   });
 });
