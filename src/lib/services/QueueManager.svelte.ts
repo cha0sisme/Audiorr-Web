@@ -595,7 +595,7 @@ class QueueManager {
     // Si la queue estaba vacía, esta canción se vuelve la actual.
     if (this.currentIndex < 0) this.currentIndex = 0;
 
-    this.persistState();
+    this.queueChanged();
     // Caso "queue vacía → primer insert" debe arrancar playback inmediato.
     if (this.queue.length === 1) {
       this.clearRestoreState();
@@ -630,7 +630,7 @@ class QueueManager {
 
     if (this.currentIndex < 0) this.currentIndex = 0;
 
-    this.persistState();
+    this.queueChanged();
     if (this.queue.length === songs.length) {
       this.clearRestoreState();
       this.playCurrentSong();
@@ -651,7 +651,7 @@ class QueueManager {
     this.queue = [...this.queue, ...persistable];
     this.originalQueue = [...this.originalQueue, ...persistable];
     if (this.currentIndex < 0) this.currentIndex = 0;
-    this.persistState();
+    this.queueChanged();
     if (wasEmpty) {
       this.clearRestoreState();
       this.playCurrentSong();
@@ -668,7 +668,7 @@ class QueueManager {
     this.queue = [...this.queue, song];
     this.originalQueue = [...this.originalQueue, song];
     if (this.currentIndex < 0) this.currentIndex = 0;
-    this.persistState();
+    this.queueChanged();
     if (this.queue.length === 1) {
       this.clearRestoreState();
       this.playCurrentSong();
@@ -711,7 +711,7 @@ class QueueManager {
       }
     }
 
-    this.persistState();
+    this.queueChanged();
   }
 
   /** Reordenar drag-and-drop. `from` son los offsets a mover (al estilo
@@ -746,7 +746,7 @@ class QueueManager {
       this.currentIndex += 1;
     }
 
-    this.persistState();
+    this.queueChanged();
   }
 
   /** Drop everything past currentIndex. Cancela crossfade (Phase 2). */
@@ -756,7 +756,7 @@ class QueueManager {
     // originalQueue se sincroniza por ids — quitamos los que ya no están en queue.
     const keptIds = new Set(this.queue.map((s) => s.id));
     this.originalQueue = this.originalQueue.filter((s) => keptIds.has(s.id));
-    this.persistState();
+    this.queueChanged();
   }
 
   /** Stop total + wipe. NO toca history. */
@@ -781,7 +781,7 @@ class QueueManager {
     } else {
       this.unshuffle();
     }
-    this.persistState();
+    this.queueChanged();
   }
 
   cycleRepeatMode(): void {
@@ -1479,6 +1479,15 @@ class QueueManager {
       playbackMode: this.playbackMode,
       contextUri: this.contextUri
     };
+  }
+
+  /** La cola ha cambiado sin cambiar de canción: los demás dispositivos no se enterarían. */
+  private queueChanged(): void {
+    if (!browser) return;
+    this.persistState();
+    void import('$services/ConnectService.svelte').then(({ connectService }) => {
+      connectService.broadcastSoon();
+    });
   }
 
   /** Schedule un write a Dexie tras 250ms de quietud. Cancela el anterior. */

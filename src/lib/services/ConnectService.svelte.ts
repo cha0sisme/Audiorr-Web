@@ -74,6 +74,7 @@ type RemotePlaybackPayload = {
   playing?: boolean;
   volume?: number;
   queue?: unknown[];
+  currentIndex?: number;
   source?: string | null;
   deviceId?: string;
   contextUri?: string;
@@ -380,6 +381,7 @@ class ConnectService {
       artistId: cur.artistId ?? '',
       artists: cur.artists ?? [],
       album: cur.album ?? '',
+      albumId: this.cachedQueueModule?.queueManager.currentSong?.albumId ?? '',
       coverArt: coverArtId,
       duration: cur.durationSec ?? 0
     };
@@ -400,6 +402,7 @@ class ConnectService {
       playing: player.isPlaying,
       volume: player.volume,
       queue: queueData,
+      currentIndex: this.cachedQueueModule?.queueManager.currentIndex,
       deviceId: this.deviceId,
       contextUri: player.contextUri ?? '',
       // El backend replica este estado a `last-playback` (persistRestSnapshot).
@@ -448,6 +451,14 @@ class ConnectService {
     if (payload.contextUri) out.contextUri = payload.contextUri;
     if (payload.contextName) out.contextName = payload.contextName;
     this.socket.emit('scrobble', out);
+  }
+
+  private soonTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Varios cambios seguidos en la cola salen juntos. */
+  broadcastSoon(): void {
+    if (this.soonTimer) clearTimeout(this.soonTimer);
+    this.soonTimer = setTimeout(() => this.broadcastStateIfNeeded(true), 400);
   }
 
   /** Variante throttled. `significantChange=true` siempre emite; los progress
@@ -734,10 +745,15 @@ class ConnectService {
         // mínima necesaria para mantener la invariante "no pisar playback
         // local activo".
         if (player.isPlaying) return;
-        const targetIndex = Math.max(
-          0,
-          songs.findIndex((s) => s.id === trackId)
-        );
+        // La posición que manda el otro dispositivo distingue las canciones repetidas.
+        const hint = dict.currentIndex ?? -1;
+        const targetIndex =
+          songs[hint]?.id === trackId
+            ? hint
+            : Math.max(
+                0,
+                songs.findIndex((s) => s.id === trackId)
+              );
         // QueueManager.loadRemoteQueue espera NavidromeSong[]; pasamos un cast
         // permisivo — los campos extra (genre, etc.) son opcionales en el
         // schema y los que sí necesita (id/title/artist/duration) están.
