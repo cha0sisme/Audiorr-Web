@@ -204,7 +204,8 @@ class ScrobbleService {
       // No invalidamos cuando no hay contextUri (scrobbles SmartMix / DJ mode
       // tienen contextUri=null por scrobbleContextUri() y no generan
       // recentContext en el backend, asi que no hay nada que refrescar).
-      if (contextUri) invalidateRecentContexts();
+      // Con margen: el scrobble sale justo después y tiene que llegar antes que la consulta.
+      if (contextUri) setTimeout(invalidateRecentContexts, 1500);
       if (connectService.hubConnected) {
         connectService.emitScrobble({
           songId: song.id,

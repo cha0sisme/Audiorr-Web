@@ -140,7 +140,10 @@
     queryKey: ['recentContexts', credentials.current?.username ?? ''],
     queryFn: () => stats.getRecentContexts(credentials.current!.username),
     enabled: credentials.isConfigured,
-    staleTime: 60 * 1000
+    staleTime: 15 * 1000,
+    // Cambia también desde los demás dispositivos. Con la pestaña oculta no pregunta.
+    refetchInterval: 60 * 1000,
+    refetchOnWindowFocus: true
   }));
   const recentContexts = $derived(
     (recentContextsQ.data ?? [])
