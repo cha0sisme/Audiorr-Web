@@ -66,7 +66,7 @@
   const SECTIONS: Section[] = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/housekeeping/dashboard',   Icon: House,     match: ['dashboard'] },
     { id: 'biblioteca',  label: 'Biblioteca',  href: '/housekeeping/biblioteca',  Icon: ChartBar,  match: ['biblioteca'] },
-    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'seleccion', 'generos', 'tendencias', 'playlists'] },
+    { id: 'curaduria',   label: 'Curaduría',   href: '/housekeeping/portada',     Icon: Layout,    match: ['portada', 'editorial', 'covers', 'artwork', 'recomendaciones', 'descargas', 'seleccion', 'generos', 'tendencias', 'playlists'] },
     { id: 'contenido',   label: 'Contenido',   href: '/housekeeping/contenido',   Icon: FilmReel,  match: ['contenido'] },
     { id: 'personas',    label: 'Personas',    href: '/housekeeping/usuarios',    Icon: Users,     match: ['usuarios'] },
     { id: 'bots',        label: 'Bots',        href: '/housekeeping/bots',        Icon: GearSix,   match: ['bots'] },
@@ -100,6 +100,7 @@
       label: 'Música',
       tabs: [
         { label: 'Recomendaciones', href: '/housekeeping/recomendaciones', seg: 'recomendaciones' },
+        { label: 'Descargas',       href: '/housekeeping/descargas',       seg: 'descargas' },
         { label: 'Selección',       href: '/housekeeping/seleccion',       seg: 'seleccion' },
         { label: 'Géneros',         href: '/housekeeping/generos',         seg: 'generos' },
         { label: 'Tendencias',      href: '/housekeeping/tendencias',      seg: 'tendencias' },

@@ -5,6 +5,7 @@
   import Button from '$components/shared/Button.svelte';
   import AdminPanel from '$components/housekeeping/AdminPanel.svelte';
   import BotRow from '$components/housekeeping/bots/BotRow.svelte';
+  import DownloadsBotRow from '$components/housekeeping/downloads/DownloadsBotRow.svelte';
   import { BOT_KEYS, botsQuery, useBotControl } from '$components/housekeeping/bots/bots.svelte';
   import { botInfo, botsLoadError } from '$utils/bots';
 
@@ -50,6 +51,7 @@
       {#each botsQ.data.bots as bot (bot.id)}
         <BotRow {bot} all={botsQ.data} {control} {now} />
       {/each}
+      <DownloadsBotRow />
     </div>
   {/if}
 </AdminPanel>
