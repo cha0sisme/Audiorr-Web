@@ -10,6 +10,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { decide, getRecommendations, type DecisionTarget } from '$services/curation';
 import { toasts } from '$stores/toasts.svelte';
 import { topUp } from '$utils/curation';
+import { DOWNLOAD_KEYS } from '$components/housekeeping/downloads/keys';
 import type {
   CurationDecision,
   PendingItem,
@@ -39,6 +40,8 @@ type Song = { title: string; artist: string };
 
 export class Decisions {
   #busy = new SvelteSet<string>();
+  /** Lo que al marcarse se ha pedido también al bot de descargas. */
+  #requested = new SvelteSet<string>();
   /** Lo que había antes de decidir: deshacer un descarte de algo que estaba en
       pendientes lo devuelve a pendientes. */
   #previous = new Map<string, CurationDecision | null>();
@@ -52,6 +55,10 @@ export class Decisions {
     return this.#busy.has(JSON.stringify(target));
   }
 
+  wasRequested(target: DecisionTarget) {
+    return this.#requested.has(JSON.stringify(target));
+  }
+
   async set(target: DecisionTarget, song: Song, current: CurationDecision | null, next: CurationDecision) {
     if (await this.#send(target, song, next)) this.#previous.set(JSON.stringify(target), current);
   }
@@ -59,6 +66,11 @@ export class Decisions {
   async undo(target: DecisionTarget, song: Song) {
     const id = JSON.stringify(target);
     if (await this.#send(target, song, this.#previous.get(id) ?? null)) this.#previous.delete(id);
+  }
+
+  /** Lo marcado antes de que existiera el bot no se llegó a pedir. */
+  async download(item: PendingItem) {
+    await this.#send({ key: item.key }, item, 'pending');
   }
 
   async removePending(item: PendingItem) {
@@ -70,13 +82,15 @@ export class Decisions {
     if (this.#busy.has(id)) return false;
     this.#busy.add(id);
     try {
-      await decide(target, decision);
+      if (await decide(target, decision)) this.#requested.add(id);
+      else this.#requested.delete(id);
       this.#patch(song, decision);
       void this.#client.invalidateQueries({ queryKey: CURATION_KEYS.pending });
+      void this.#client.invalidateQueries({ queryKey: DOWNLOAD_KEYS.list });
       if (decision !== null) void this.#topUp(song);
       return true;
     } catch (err) {
-      toasts.error('No se ha guardado la decisión', err instanceof Error ? err.message : undefined);
+      toasts.error('No se ha completado', err instanceof Error ? err.message : undefined);
       return false;
     } finally {
       this.#busy.delete(id);

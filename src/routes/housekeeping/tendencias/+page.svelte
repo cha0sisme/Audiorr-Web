@@ -130,6 +130,7 @@
                     title={item.title}
                     decision={item.decision}
                     busy={decisions.isBusy({ trendId: item.id })}
+                    requested={decisions.wasRequested({ trendId: item.id })}
                     onDecide={(d) => decisions.set({ trendId: item.id }, item, item.decision, d)}
                     onUndo={() => decisions.undo({ trendId: item.id }, item)}
                   />

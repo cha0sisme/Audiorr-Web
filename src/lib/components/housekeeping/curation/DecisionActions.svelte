@@ -1,8 +1,10 @@
 <script lang="ts">
   /** Acciones de una canción o un disco propuestos, o la decisión tomada con
       «Deshacer». */
-  import { Check, Plus, X } from 'phosphor-svelte';
+  import { createQuery } from '@tanstack/svelte-query';
+  import { Check, DownloadSimple, Plus, X } from 'phosphor-svelte';
   import Button from '$components/shared/Button.svelte';
+  import { downloadsOnceQuery } from '$components/housekeeping/downloads/downloads.svelte';
   import type { CurationDecision } from '$types/curation';
 
   type Props = {
@@ -10,10 +12,17 @@
     what?: 'song' | 'album';
     decision: CurationDecision | null;
     busy: boolean;
+    /** Marcarlo lo ha pedido además al bot de descargas. */
+    requested: boolean;
     onDecide: (d: CurationDecision) => void;
     onUndo: () => void;
   };
-  let { title, what = 'song', decision, busy, onDecide, onUndo }: Props = $props();
+  let { title, what = 'song', decision, busy, requested, onDecide, onUndo }: Props = $props();
+
+  // Sin slskd, marcar como pendiente solo lo apunta.
+  const downloadsQ = createQuery(downloadsOnceQuery);
+  const downloads = $derived(downloadsQ.data?.configured ?? false);
+  const add = $derived(downloads ? 'Descargar' : 'Añadir a pendientes');
 
   const DONE = $derived<Record<CurationDecision, string>>({
     pending: 'En pendientes',
@@ -25,7 +34,11 @@
 
 <div class="actions">
   {#if decision}
-    <span class="done" role="status">{DONE[decision]}</span>
+    <span class="done" role="status">
+      {#if decision === 'pending' && requested}
+        <a href="/housekeeping/descargas">{what === 'album' ? 'Pedido' : 'Pedida'}</a>
+      {:else}{DONE[decision]}{/if}
+    </span>
     <button type="button" class="undo" disabled={busy} onclick={onUndo} aria-label={`Deshacer: ${title}`}>
       Deshacer
     </button>
@@ -35,10 +48,10 @@
       size="sm"
       disabled={busy}
       onclick={() => onDecide('pending')}
-      aria-label={`Añadir a pendientes: ${title}`}
-      title="Añadir a pendientes"
+      aria-label={`${add}: ${title}`}
+      title={add}
     >
-      <Plus size={13} weight="bold" /> Pendientes
+      {#if downloads}<DownloadSimple size={13} weight="bold" /> Descargar{:else}<Plus size={13} weight="bold" /> Pendientes{/if}
     </Button>
     <button
       type="button"
@@ -78,6 +91,8 @@
     color: var(--text-secondary);
     white-space: nowrap;
   }
+  .done a { color: inherit; text-underline-offset: 3px; }
+  .done a:hover { color: var(--text-primary); }
   .undo,
   .icon {
     border: 0;

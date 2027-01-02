@@ -2,6 +2,7 @@
   /** Discos recomendados, separados por origen. El backend repone los decididos. */
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import AdminStatusPill from '$components/housekeeping/AdminStatusPill.svelte';
+  import { useDownloads } from '$components/housekeeping/downloads/downloads.svelte';
   import { getAlbumIdeas, getTrends } from '$services/curation';
   import { loadError, topUp } from '$utils/curation';
   import type { AlbumIdeas } from '$types/curation';
@@ -11,6 +12,7 @@
   import { CURATION_KEYS } from './decisions.svelte';
 
   const decisions = useAlbumDecisions();
+  const downloads = useDownloads();
   const client = useQueryClient();
   /** Al entrar se empieza de cero; después, lo que hay en pantalla no se mueve. */
   let entered = false;
@@ -79,7 +81,7 @@
       <h4>{group.title}</h4>
       <ul>
         {#each group.items as album (album.key)}
-          <AlbumIdeaCard {album} genre={labelOf(album.genre)} {decisions} />
+          <AlbumIdeaCard {album} genre={labelOf(album.genre)} {decisions} {downloads} />
         {/each}
       </ul>
     </section>

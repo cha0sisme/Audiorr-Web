@@ -10,6 +10,7 @@ import type { BotStatus } from '$types/bots';
 import {
   AlbumIdeasSchema,
   ApprovalResponseSchema,
+  DecisionResponseSchema,
   GenreAcceptSchema,
   GenreHistorySchema,
   GenrePageSchema,
@@ -70,9 +71,10 @@ export function getPending(): Promise<PendingResponse> {
 
 export type DecisionTarget = { trendId: number } | { key: string };
 
-/** `null` deshace la decisión. */
-export async function decide(target: DecisionTarget, decision: CurationDecision | null): Promise<void> {
-  await request('POST', `${BASE}/decisions`, OkSchema, { ...target, decision });
+/** `null` deshace la decisión. Con slskd, `pending` lo pide para descargar (y entonces
+    devuelve true) y lo demás lo cancela. */
+export async function decide(target: DecisionTarget, decision: CurationDecision | null): Promise<boolean> {
+  return !!(await request('POST', `${BASE}/decisions`, DecisionResponseSchema, { ...target, decision })).download;
 }
 
 // ── Discos recomendados ────────────────────────────────────────────────────
@@ -85,9 +87,9 @@ export function getPendingAlbums(): Promise<PendingAlbums> {
   return request('GET', `${BASE}/albums/pending`, PendingAlbumsSchema);
 }
 
-/** `null` deshace la decisión. */
-export async function decideAlbum(key: string, decision: CurationDecision | null): Promise<void> {
-  await request('POST', `${BASE}/albums/decisions`, OkSchema, { key, decision });
+/** Como `decide`. */
+export async function decideAlbum(key: string, decision: CurationDecision | null): Promise<boolean> {
+  return !!(await request('POST', `${BASE}/albums/decisions`, DecisionResponseSchema, { key, decision })).download;
 }
 
 // ── Selección ──────────────────────────────────────────────────────────────

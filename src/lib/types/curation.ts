@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DownloadSchema } from './downloads';
 
 /**
  * Contratos de `/api/admin/curation`. Alimentan Housekeeping › Curaduría ›
@@ -114,7 +115,9 @@ export const PendingItemSchema = z.object({
   artist: z.string(),
   since: z.string(),
   /** Relleno = la canción ya ha entrado en la biblioteca. */
-  library: LibraryMatchSchema
+  library: LibraryMatchSchema,
+  /** null = nunca se pidió. */
+  download: DownloadSchema.nullish()
 });
 export type PendingItem = z.infer<typeof PendingItemSchema>;
 export const PendingResponseSchema = z.object({ items: z.array(PendingItemSchema) });
@@ -201,6 +204,8 @@ export const HistoryResponseSchema = z.object({ items: z.array(HistoryBatchSchem
 export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
 
 export const OkSchema = z.object({ ok: z.boolean() });
+/** `download`: marcar como pendiente lo ha pedido además al bot de descargas. */
+export const DecisionResponseSchema = OkSchema.extend({ download: DownloadSchema.nullish() });
 
 // ── GET /playlists ─────────────────────────────────────────────────────────
 export const PlaylistIdeaSchema = z.object({
@@ -294,7 +299,9 @@ export const PendingAlbumSchema = z.object({
   /** null = ya no se sabe cuántas tiene. */
   songs: z.number().nullable(),
   owned: z.number(),
-  inLibrary: z.boolean()
+  inLibrary: z.boolean(),
+  /** null = nunca se pidió. */
+  download: DownloadSchema.nullish()
 });
 export type PendingAlbum = z.infer<typeof PendingAlbumSchema>;
 export const PendingAlbumsSchema = z.object({ items: z.array(PendingAlbumSchema) });

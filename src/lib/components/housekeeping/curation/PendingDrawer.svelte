@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Botón «Pendientes · N» y su cajón: la lista de la compra, con discos y
-   * canciones. Conseguirlos es cosa del admin; aquí solo se le acercan las tiendas.
+   * canciones. Los baja el bot de descargas; las tiendas quedan para lo que no
+   * encuentra o si no está configurado.
    */
   import { createQuery } from '@tanstack/svelte-query';
   import { X } from 'phosphor-svelte';
@@ -9,24 +10,33 @@
   import DetailDrawer from '$components/housekeeping/DetailDrawer.svelte';
   import AdminStatusPill from '$components/housekeeping/AdminStatusPill.svelte';
   import { getPending, getPendingAlbums } from '$services/curation';
+  import DownloadState from '$components/housekeeping/downloads/DownloadState.svelte';
+  import { downloadsOnceQuery, useDownloads } from '$components/housekeeping/downloads/downloads.svelte';
+  import { downloadView, pollEvery } from '$utils/downloads';
+  import type { Download } from '$types/downloads';
   import { formatDay, storeLinks } from '$utils/curation';
   import { useAlbumDecisions } from './albums.svelte';
   import { CURATION_KEYS, type Decisions } from './decisions.svelte';
 
   let { decisions }: { decisions: Decisions } = $props();
   const albumDecisions = useAlbumDecisions();
+  const downloads = useDownloads();
+  const downloadsQ = createQuery(downloadsOnceQuery);
+  const configured = $derived(downloadsQ.data?.configured ?? false);
   let open = $state(false);
 
   const songsQ = createQuery(() => ({
     queryKey: CURATION_KEYS.pending,
     queryFn: getPending,
     staleTime: 60_000,
+    refetchInterval: open ? (q) => pollEvery((q.state.data?.items ?? []).map((s) => s.download), new Date()) : false,
     retry: false
   }));
   const albumsQ = createQuery(() => ({
     queryKey: CURATION_KEYS.pendingAlbums,
     queryFn: getPendingAlbums,
     staleTime: 60_000,
+    refetchInterval: open ? (q) => pollEvery((q.state.data?.items ?? []).map((a) => a.download), new Date()) : false,
     retry: false
   }));
 
@@ -38,6 +48,8 @@
     detail: string;
     got: boolean;
     busy: boolean;
+    download: Download | null;
+    ask: () => void;
     remove: () => void;
   };
   const albums = $derived(
@@ -49,6 +61,8 @@
       detail: `desde el ${formatDay(a.since)}${a.owned > 0 && a.songs ? ` · tienes ${a.owned} de ${a.songs}` : ''}`,
       got: a.inLibrary,
       busy: albumDecisions.isBusy(a.key),
+      download: a.download ?? null,
+      ask: () => albumDecisions.set(a.key, 'pending'),
       remove: () => albumDecisions.set(a.key, null)
     }))
   );
@@ -61,6 +75,8 @@
       detail: `desde el ${formatDay(s.since)}`,
       got: s.library !== null,
       busy: decisions.isBusy({ key: s.key }),
+      download: s.download ?? null,
+      ask: () => decisions.download(s),
       remove: () => decisions.removePending(s)
     }))
   );
@@ -76,11 +92,15 @@
 </script>
 
 {#snippet row(item: Row)}
+  {@const failed = item.download?.status === 'not_found' || item.download?.status === 'canceled'}
   <li>
     <div class="text">
       <span class="title">{item.title}</span>
       <span class="sub">{item.artist}{#if !item.got}{' · '}{item.detail}{/if}</span>
-      {#if !item.got}
+      {#if !item.got && item.download}
+        <DownloadState view={downloadView(item.download, new Date())} title={item.title} />
+      {/if}
+      {#if !item.got && (!configured || failed)}
         <span class="stores">
           Buscar en
           {#each storeLinks(item.title, item.artist, item.what) as store (store.name)}
@@ -90,6 +110,11 @@
       {/if}
     </div>
     {#if item.got}<AdminStatusPill tone="ok" label={item.what === 'album' ? 'Conseguido' : 'Conseguida'} />{/if}
+    {#if !item.got && configured && item.download && failed}
+      <Button variant="secondary" size="sm" disabled={downloads.busy.has(item.download.id)} onclick={() => item.download && downloads.retry(item.download)} aria-label={`Reintentar: ${item.title}`}>Reintentar</Button>
+    {:else if !item.got && configured && !item.download}
+      <Button variant="secondary" size="sm" disabled={item.busy} onclick={item.ask} aria-label={`Descargar: ${item.title}`}>Descargar</Button>
+    {/if}
     <button
       type="button"
       class="remove"
@@ -166,5 +191,8 @@
   .remove:hover:not(:disabled) { background: var(--bg-surface-hover); color: var(--text-primary); }
   .remove:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .remove:disabled { opacity: 0.5; }
-  @media (max-width: 640px) { .remove { width: 44px; height: 44px; } }
+  @media (max-width: 640px) {
+    .remove { width: 44px; height: 44px; }
+    li :global(button[data-size]) { height: 44px; }
+  }
 </style>

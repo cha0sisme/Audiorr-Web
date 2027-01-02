@@ -47,6 +47,7 @@
               title={item.title}
               decision={item.decision}
               busy={decisions.isBusy({ key: item.key })}
+              requested={decisions.wasRequested({ key: item.key })}
               onDecide={(d) => decisions.set({ key: item.key }, item, item.decision, d)}
               onUndo={() => decisions.undo({ key: item.key }, item)}
             />
